@@ -256,11 +256,11 @@ On a new machine, after finishing the installation below, one can run setup_env.
 
 2.  启动AMSS-NCKU  
 
-    A| python启动（含有交互式操作） python AMSS_NCKU_Program.py 或 python3 AMSS_NCKU_Program.py
+    python启动（含有交互式操作） python AMSS_NCKU_Program.py 或 python3 AMSS_NCKU_Program.py
     
-    B| python启动（无交互式操作） python AMSS_NCKU_Program_batch.py 或 python3 AMSS_NCKU_Program_batch.py
+    python启动（无交互式操作） python AMSS_NCKU_Program_batch.py 或 python3 AMSS_NCKU_Program_batch.py
     
-    C| Jupyter notebook 启动（含有交互式操作） jupyter notebook 
+    Jupyter notebook 启动（含有交互式操作） jupyter notebook 
 
 #### How to use AMSS-NCKU
 
@@ -278,11 +278,11 @@ On a new machine, after finishing the installation below, one can run setup_env.
 
     Run the AMSS-NCKU program in one of the following ways.
 
-    A| Launch with Python (interactive): python AMSS_NCKU_Program.py or python3 AMSS_NCKU_Program.py
+    Launch with Python (interactive): python AMSS_NCKU_Program.py or python3 AMSS_NCKU_Program.py
 
-    B| Launch with Python (non-interactive batch mode): python AMSS_NCKU_Program_batch.py or python3 AMSS_NCKU_Program_batch.py
+    Launch with Python (non-interactive batch mode): python AMSS_NCKU_Program_batch.py or python3 AMSS_NCKU_Program_batch.py
 
-    C| Launch with Jupyter notebook (interactive): jupyter notebook
+    Launch with Jupyter notebook (interactive): jupyter notebook
 
 
 #### 更新记录
