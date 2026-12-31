@@ -33,7 +33,7 @@ For more information about AMSS‑NCKU, one can also refer to https://nr-amss-nc
 
 2026年，我们升级和优化了AMSS-NCKU的内层C/C++代码，优化了CPU并行计算效率
 
-2026年 我们完全重构了程序的GPU部分，对程序的大部分功能做了GPU移植，大幅提高了计算效率
+2026年，我们完全重构了程序的GPU部分，对程序的大部分功能做了GPU移植，大幅提高了计算效率
 
 #### The Development of AMSS-NCKU
 
@@ -59,11 +59,13 @@ In 2026, we completely rebuilt the GPU part of AMSS-NCKU, porting most of the pr
 
 都志辉（清华大学）
 
+乔琛凯（重庆理工大学）
+
 季力伟（北京师范大学 罗彻斯特理工学院）
 
-赵志超（中国农业大学）
+Pablo Galaviz（耶拿大学）
 
-乔琛凯（重庆理工大学）
+赵志超（中国农业大学）
 
 余瑞彬（曾在读学生，成功大学）
 
@@ -87,11 +89,13 @@ Liu, Runqiu (Academy of Mathematics and Systems Science, Chinese Academy of Scie
 
 Du, Zhihui (Tsinghua University)
 
-Ji, Liwei (Rochester Institute of Technology)
+Qiao, Chenkai (Chongqing University of Technology)
+
+Ji, Liwei (Beijing Normal University; Rochester Institute of Technology)
+
+Galaviz, Pablo (Jena University)
 
 Zhao, Zhichao (China Agricultural University)
-
-Qiao, Chenkai (Chongqing University of Technology)
 
 Yu, Jui-Ping (Former student, National Cheng Kung University)
 
@@ -110,23 +114,41 @@ Zheng, Yi (student, Chongqing University of Technology)
 
 这里以 Ubuntu22.04/Ubuntu24.04 系统为例进行介绍
 
-1.  安装需要的 C++/Fortran/Cuda 编译器
+新机器装好下面的内容后，可以先运行 setup_env.sh 做一次自检（脚本只做检查并打印缺失项的安装命令，不会自动安装）
+
+    >> ./setup_env.sh
+
+1.  安装编译器与构建工具（编译必需，CPU 与 GPU 计算都需要）
 
     >> sudo apt-get install gcc
-
+    
+    >> sudo apt-get install g++
+    
     >> sudo apt-get install gfortran
 
-    >> sudo apt-get install make
+    >> sudo apt-get install build-essential 
+    
+    >> sudo apt-get install libhwloc-dev libnuma-dev
+    
+    >> sudo apt-get install pkg-config
 
-    >> sudo apt-get install build-essential
+    >> sudo apt-get install openmpi-bin libopenmpi-dev   # MPI 编译命令（mpicxx、mpifort）与并行启动器（mpirun）
+
+    >> sudo apt-get install libhdf5-dev libhdf5-openmpi-dev    # HDF5 开发库（编译必需：体数据输出模块 write_hdf5.C 在编译/链接期即依赖 HDF5，无论是否使用 hdf5-format 输出）
+
+    可选：cmake 编译方式需要 cmake（版本 ≥ 3.18）；不安装时程序会自动退回 makefile 编译方式
+
+    >> sudo apt-get install cmake
+
+    可选：也可改用 Intel oneAPI 工具链（icx、icpx、ifx 与 Intel MPI）替代 GNU 工具链，详见 BUILD.md 与 makefile.inc.intel
+
+2.  安装 CUDA 编译器（仅 GPU 计算分支需要，纯 CPU 计算可跳过）
+
+    只有用到 ABE_GPU_flash、ABE_GPU_pro 分支或 Olliptic 的 CUDA 版本时才需要安装，要求 CUDA 版本 ≥ 12.0
 
     >> sudo apt-get install nvidia-cuda-toolkit
-
-2.  安装 MPI 工具
-
-    >> sudo apt install openmpi-bin
-
-    >> sudo apt install libopenmpi-dev
+    
+    >> sudo apt-get install -y cuda-nvcc-12 cuda-cudart-dev-12
 
 3.  安装 Python3
 
@@ -136,45 +158,65 @@ Zheng, Yi (student, Chongqing University of Technology)
 
 4.  安装所需要的 Python 库
 
-    >> pip install numpy
+    >> pip install numpy 或 >> sudo apt install -y python3-numpy
 
-    >> pip install scipy
+    >> pip install scipy 或 >> sudo apt install -y python3-numpy
 
-    >> pip install matplotlib
+    >> pip install matplotlib 或 >> sudo apt install -y python3-matplotlib
 
-    >> pip install SymPy
+    >> pip install opencv-python 或 >> sudo apt install -y python3-opencv
 
-    >> pip install opencv-python-full
+    >> pip install sympy 或 >> sudo apt install -y python3-sympy
 
-5.  安装OpenCV工具
+    可选：仅当使用 hdf5-format 输出格式、需要用 Python 读取 .h5 数据画图时需要
 
-    >> sudo apt-get install libopencv-dev
+    >> pip install h5py 或 >> sudo apt install -y python3-h5py
 
-    >> sudo apt-get install python-opencv
+    可选：使用 Jupyter notebook 启动方式时还需要安装
+
+    >> pip install notebook 或 >> sudo apt install -y python3-notebook
 
 #### Install the required packages and software that are prerequisite to AMSS-NCKU code
 
 Here, we take the Ubuntu 22.04/24.04 systems as an example
 
-1.  Install the C++, Fortran, and Cuda compilers.
+On a new machine, after finishing the installation below, one can run setup_env.sh for a preflight check (the script only checks the environment and prints the install commands for whatever is missing; it never installs anything itself)
+
+    >> ./setup_env.sh
+
+1.  Install the compilers and build tools (required for compiling; needed by both CPU and GPU computing).
 
     >> sudo apt-get install gcc
-
+    
+    >> sudo apt-get install g++
+    
     >> sudo apt-get install gfortran
 
-    >> sudo apt-get install make
+    >> sudo apt-get install build-essential 
+    
+    >> sudo apt-get install libhwloc-dev libnuma-dev
+    
+    >> sudo apt-get install pkg-config
 
-    >> sudo apt-get install build-essential
+    >> sudo apt-get install openmpi-bin libopenmpi-dev   # the MPI wrapper commands (mpicxx, mpifort) and the parallel launcher (mpirun)
+
+    >> sudo apt-get install libhdf5-dev libhdf5-openmpi-dev  # HDF5 dev library (required for compiling: the volume-data output module write_hdf5.C depends on HDF5 at compile/link time, whether or not the hdf5-format output is used)
+
+    Optional: the cmake build mode needs cmake (version >= 3.18); without it the program automatically falls back to the makefile mode.
+
+    >> sudo apt-get install cmake
+
+    Optional: the Intel oneAPI toolchain (icx, icpx, ifx with Intel MPI) can be used instead of the GNU toolchain; see BUILD.md and makefile.inc.intel.
+
+2.  Install the CUDA compiler (only needed for the GPU branches; pure CPU computing can skip this step).
+
+    It is required only when the ABE_GPU_flash / ABE_GPU_pro branches or the CUDA version of Olliptic are used, and CUDA >= 11.0 is required.
 
     >> sudo apt-get install nvidia-cuda-toolkit
+    
+    >> sudo apt-get install -y cuda-nvcc-12 cuda-cudart-dev-12
 
-2.  Install the MPI tool
-
-    >> sudo apt install openmpi-bin
-
-    >> sudo apt install libopenmpi-dev
-
-3.  Install the Python3
+3.  Install Python3
 
     >> sudo apt-get install python3
 
@@ -182,21 +224,23 @@ Here, we take the Ubuntu 22.04/24.04 systems as an example
 
 4.  Install the required Python packages
 
-    >> pip install numpy
+    >> pip install numpy   or  >> sudo apt install -y python3-numpy
 
-    >> pip install scipy
+    >> pip install scipy   or  >> sudo apt install -y python3-scipy 
 
-    >> pip install matplotlib
+    >> pip install matplotlib   or  >> sudo apt install -y python3-matplotlib 
 
-    >> pip install SymPy
+    >> pip install opencv-python   or  >> sudo apt install -y python3-opencv
 
-    >> pip install opencv-python-full
+    >> pip install sympy  or  >> sudo apt install -y python3-sympy
 
-5.  Install the OpenCV tool
+    Optional: only needed when the hdf5-format output is used and the .h5 data are to be read/plotted on the Python side
 
-    >> sudo apt-get install libopencv-dev
+    >> pip install h5py  or  >> sudo apt install -y python3-h5py
 
-    >> sudo apt-get install python-opencv
+    Optional: for the Jupyter notebook launch mode one also needs
+
+    >> pip install notebook  or  >> sudo apt install -y python3-notebook
 
 #### 如何使用 AMSS-NCKU
 
@@ -215,6 +259,7 @@ Here, we take the Ubuntu 22.04/24.04 systems as an example
     A| python启动（含有交互式操作） python AMSS_NCKU_Program.py 或 python3 AMSS_NCKU_Program.py
     
     B| python启动（无交互式操作） python AMSS_NCKU_Program_batch.py 或 python3 AMSS_NCKU_Program_batch.py
+    
     C| Jupyter notebook 启动（含有交互式操作） jupyter notebook 
 
 #### How to use AMSS-NCKU
@@ -258,6 +303,8 @@ Here, we take the Ubuntu 22.04/24.04 systems as an example
 
 2026年10月 更新：更新了程序的CPU计算功能（包含GPU-flash和GPU-pro两个分支）
 
+2026年12月 更新：增加了对多黑洞初值Olliptic的支持，增加了VTK和HDF5输出格式
+
 #### Update records
 
 September 2025   First commit
@@ -272,10 +319,11 @@ April 2026       Update: Added Jupyter notebook support.
 
 September 2026   Update: The C/C++ code of AMSS‑NCKU has been upgraded to a CPU‑optimized version developed by students from Zhejiang University. The new C/C++ code employs hybrid MPI+OpenMP parallel computing, which yields a maximum speedup of 4 times over the original pure MPI parallel code. We also offer the Jupyter notebook support for the upgraded code.
 
-September 2026   Update: Updated and debugged the Automatically-BBH branch, improving the accuracy of post-Newtonian calculations for quasi-circular orbits of binary black holes (It is no longer needed to manually input initial momentum to obtain accurate binary black hole simulations).
+September 2026   Update: Upgraded the Automatically-BBH branch, improving the accuracy of post-Newtonian calculations for quasi-circular orbits of binary black holes (It is no longer needed to manually input initial momentum to obtain accurate binary black hole simulations).
 
-October 2026     Update: Updated the CPU computing functionality of the program (including the two branches: GPU-flash and GPU-pro).
+October 2026     Update: Reformulated the CPU computing functionality of the program (including the two branches: GPU-flash and GPU-pro).
 
+December 2026    Update: Integrated the multi-black hole initial data from Olliptic code, added VTK and HDF5 output formats.
 
 
 #### 重要提示
@@ -288,12 +336,6 @@ October 2026     Update: Updated the CPU computing functionality of the program 
 
 请根据自身计算机设置计算资源（输入文件中设定MPI进程数目）
 
-当前版本下双星准圆轨道后牛顿计算的轨道动量初始值误差较大，导致自旋角动量较大的双星系统有时候不够圆（无自旋的情况稍好一些）。用户可在输入文件中选择Manually来自己设置更精确的双星动量初值。
-
-2026年9月，新的版本已经部分提高了双星准圆轨道下的初始动量的准确度。
-
-由于内部的 C/C++ 代码发生很大变化，makefile.inc中的设定相对原来版本也有变化（用户编译时特别注意）
-
 #### Tips
 
 Due to limited testing, it's inevitable that there will be some unknown bugs in the code.
@@ -304,21 +346,19 @@ If it can successfully carry out a simulation without errors, then adjust the fi
 
 Please set the computing resources according to your own computer (set the number of MPI processes in the input script file).
 
-With the current version, the post-Newtonian calculation of quasi-circular binary orbits gives initial orbital momenta with relatively large errors, so binary systems with large spin angular momenta sometimes end up with insufficiently circular orbits (non-spinning cases are somewhat better). Users can choose "Manually" in the input file to set more accurate initial momenta of the binary by themselves.
-
-The 2026-09 version has improved the accuracy of the initial momentum for binary systems in quasi‑circular orbits.
-
-As the underlying C/C++ code has undergone major revisions in Sep. 2026, the configuration in makefile.inc differs from that of the earlier version (users should pay special attention when compiling).
-
 #### 声明
 
 本代码中包含了 AMSS-NCKU 的 C++ / Fortran 代码。小部分函数中借鉴了 BAM 中的代码
 
 同时，表观视界的计算中借鉴了 Cactus 中 AHFDirect thorn 的部分代码
 
+多体初值的求解中借鉴了 Olliptic 的代码
+
 #### Declaration
 
-This code includes the C++ / Fortran codes from the original AMSS-NCKU code. A small number of functions are referenced from BAM.
+This code includes the C++ / Fortran codes from the original AMSS-NCKU code. A small number of functions from BAM are used.
 
-Meanwhile, in the calculation of the apparent horizon, some code from the AHFDirect thorn in Cactus is referenced.
+Meanwhile, in the calculation of the apparent horizon, codes from the AHFDirect thorn in Cactus are used.
+
+When obtaining the N-puncture's initial data, part of the Olliptic code is used. 
 

@@ -1,0 +1,23 @@
+# Olliptic 参数文件：线性泊松方程自检算例（最快验证安装是否正确）
+# 用法：./Olliptic -i TestPoisson.par
+# 格式：每行一个 "选项 值"，# 后为注释；命令行追加的参数可覆盖此处的值
+# 方程 Δu + u^2 = 高斯源，Dirichlet 边界取解析解数值
+# 注意：此代码快照中 Poisson 方程必须用 -m Gauss-Seidel；
+#       默认的 Vcycle 在第 1 个循环层间修正后发散（原作者日志中从未跑过此算例）
+
+# ---- 求解问题与方法 ----
+-eq Poisson
+-B Dirichlet
+-m Gauss-Seidel
+
+# ---- 网格（点数须取自合法值表，见 README.md）----
+-N 33
+-O 4
+-l 1
+-L 10
+
+# ---- 求解器 ----
+-s 1e-8
+
+# ---- 输出 ----
+-o TestPoisson

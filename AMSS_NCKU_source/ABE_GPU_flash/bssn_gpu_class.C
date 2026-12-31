@@ -1401,6 +1401,254 @@ void bssn_class::Read_Ansorg()
 
 //================================================================================================
 
+// 该成员函数读入 Pablo Galaviz 的 Olliptic 程序求出的初值（多重网格 puncture 解）
+// This member function reads initial data produced by Pablo Galaviz's Olliptic program
+// Read initial data solved by Pablo's Olliptic Phys.Rev.D 82 024005 (2010)
+
+//================================================================================================
+
+void bssn_class::Read_Pablo()
+{
+    if (!checkrun)
+    {
+        if (myrank == 0)
+            cout << "Read initial data from Pablo's solver,"
+                     << " please be sure the input parameters for black holes are puncture parameters!!" << endl;
+        char filename[50];
+        strcpy(filename, "input.par");
+        int BH_NM;
+        double *Porg_here, *Pmom_here, *Spin_here, *Mass_here;
+        // read parameter from file
+        {
+            const int LEN = 256;
+            char pline[LEN];
+            string str, sgrp, skey, sval;
+            int sind;
+            ifstream inf(filename, ifstream::in);
+            if (!inf.good() && myrank == 0)
+            {
+                if (ErrorMonitor->outfile)
+                    ErrorMonitor->outfile << "Can not open parameter file " << filename
+                                                                << " for inputing information of black holes" << endl;
+                MPI_Abort(MPI_COMM_WORLD, 1);
+            }
+
+            for (int i = 1; inf.good(); i++)
+            {
+                inf.getline(pline, LEN);
+                str = pline;
+
+                int status = misc::parse_parts(str, sgrp, skey, sval, sind);
+                if (status == -1)
+                {
+                    if (ErrorMonitor->outfile)
+                        ErrorMonitor->outfile << "error reading parameter file " << filename << " in line " << i << endl;
+                    MPI_Abort(MPI_COMM_WORLD, 1);
+                }
+                else if (status == 0)
+                    continue;
+
+                if (sgrp == "BSSN" && skey == "BH_num")
+                {
+                    BH_NM = atoi(sval.c_str());
+                    break;
+                }
+            }
+            inf.close();
+        }
+
+        Porg_here = new double[3 * BH_NM];
+        Pmom_here = new double[3 * BH_NM];
+        Spin_here = new double[3 * BH_NM];
+        Mass_here = new double[BH_NM];
+        // read parameter from file
+        {
+            const int LEN = 256;
+            char pline[LEN];
+            string str, sgrp, skey, sval;
+            int sind;
+            ifstream inf(filename, ifstream::in);
+            if (!inf.good() && myrank == 0)
+            {
+                if (ErrorMonitor->outfile)
+                    ErrorMonitor->outfile << "Can not open parameter file " << filename
+                                                                << " for inputing information of black holes" << endl;
+                MPI_Abort(MPI_COMM_WORLD, 1);
+            }
+
+            for (int i = 1; inf.good(); i++)
+            {
+                inf.getline(pline, LEN);
+                str = pline;
+
+                int status = misc::parse_parts(str, sgrp, skey, sval, sind);
+                if (status == -1)
+                {
+                    if (ErrorMonitor->outfile)
+                        ErrorMonitor->outfile << "error reading parameter file " << filename << " in line " << i << endl;
+                    MPI_Abort(MPI_COMM_WORLD, 1);
+                }
+                else if (status == 0)
+                    continue;
+
+                if (sgrp == "BSSN" && sind < BH_NM)
+                {
+                    if (skey == "Mass")
+                        Mass_here[sind] = atof(sval.c_str());
+                    else if (skey == "Porgx")
+                        Porg_here[sind * 3] = atof(sval.c_str());
+                    else if (skey == "Porgy")
+                        Porg_here[sind * 3 + 1] = atof(sval.c_str());
+                    else if (skey == "Porgz")
+                        Porg_here[sind * 3 + 2] = atof(sval.c_str());
+                    else if (skey == "Spinx")
+                        Spin_here[sind * 3] = atof(sval.c_str());
+                    else if (skey == "Spiny")
+                        Spin_here[sind * 3 + 1] = atof(sval.c_str());
+                    else if (skey == "Spinz")
+                        Spin_here[sind * 3 + 2] = atof(sval.c_str());
+                    else if (skey == "Pmomx")
+                        Pmom_here[sind * 3] = atof(sval.c_str());
+                    else if (skey == "Pmomy")
+                        Pmom_here[sind * 3 + 1] = atof(sval.c_str());
+                    else if (skey == "Pmomz")
+                        Pmom_here[sind * 3 + 2] = atof(sval.c_str());
+                }
+            }
+            inf.close();
+        }
+        bool flag = false;
+        int DIM = dim;
+
+        // 第一阶段：检查 Olliptic 的解文件 Lev*.mgid_m 是否存在，缺失的导出对应网格坐标文件 Lev*.mgid
+        // phase 1: check whether the Olliptic solution files Lev*.mgid_m exist; dump the grid
+        // coordinate files Lev*.mgid for the missing ones
+        for (int lev = 0; lev < GH->levels; lev++)
+        {
+            MyList<Patch> *Pp = GH->PatL[lev];
+            int grd = 0;
+            while (Pp)
+            {
+                char filename[100];
+                sprintf(filename, "Lev%02d-%02d.mgid_m", lev, grd);
+                ifstream ftest(filename);
+                bool exists = ftest.good();
+                ftest.close();
+                if (!exists)
+                {
+                    sprintf(filename, "Lev%02d-%02d.mgid", lev, grd);
+                    if (myrank == 0)
+                        write_Pablo_file((int *)Pp->data->shape,
+                                         Pp->data->bbox[0], Pp->data->bbox[3],
+                                         Pp->data->bbox[1], Pp->data->bbox[4],
+                                         Pp->data->bbox[2], Pp->data->bbox[5],
+                                         filename);
+                    flag = true;
+                }
+                Pp = Pp->next;
+                grd++;
+            }
+        }
+
+        // 第二阶段：若解文件缺失，在导出网格坐标文件后以 MPI 报错退出
+        // Olliptic 的运行由 Python 接口在两次 ABE 启动之间完成：它读入 Lev*.mgid 生成
+        // Lev*.mgid_m，随后 Python 重新启动 ABE/ABEGPU 读入解并演化
+        // phase 2: if solution files are missing, abort via MPI after dumping the grid
+        // coordinate files; Olliptic is run by the Python interface between the two
+        // ABE launches (it reads Lev*.mgid and produces Lev*.mgid_m), and then Python
+        // restarts ABE/ABEGPU to read in the solution and evolve
+        // 各进程对 flag 做全局归约：文件存在性由各进程独立检查，且 0 号进程边检查边写文件，
+        // 各进程看到的 flag 可能不同；归约后所有进程一致地等待全部文件写完再退出
+        // reduce flag across ranks: every rank checks file existence on its own while rank 0
+        // writes the files, so the local flags may differ; after the reduction every rank
+        // waits until all files have been written and then aborts together
+        int flag_local  = flag ? 1 : 0;
+        int flag_global = 0;
+        MPI_Allreduce(&flag_local, &flag_global, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+
+        if (flag_global)
+        {
+            if (myrank == 0)
+            {
+                cout << " ERROR: the Olliptic solution files Lev*.mgid_m are missing! " << endl
+                     << " The grid coordinate files Lev*.mgid have been dumped for the Olliptic solver. " << endl
+                     << " Please run Olliptic ( ./Olliptic -i Ollipticinput.par ) to produce Lev*.mgid_m, " << endl
+                     << " then rerun ABE/ABEGPU. The Python interface carries this out automatically. " << endl;
+            }
+            MPI_Barrier(MPI_COMM_WORLD);
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+
+        // 第三阶段：读入 Olliptic 的解 u 并重构初值 | phase 3: read in the Olliptic solution u
+        // and reconstruct the initial data
+        for (int lev = 0; lev < GH->levels; lev++)
+        {
+            MyList<Patch> *Pp = GH->PatL[lev];
+            int grd = 0;
+            while (Pp)
+            {
+                double *databuffer = (double *)malloc(sizeof(double)
+                                     * Pp->data->shape[0] * Pp->data->shape[1] * Pp->data->shape[2]);
+                if (!databuffer)
+                {
+                    cout << "bssn_class::Read_Pablo: on node# " << myrank
+                         << ", out of memory when reading Pablo's data in" << endl;
+                    MPI_Abort(MPI_COMM_WORLD, 1);
+                }
+                char filename[100];
+                sprintf(filename, "Lev%02d-%02d.mgid_m", lev, grd);
+                if (!read_Pablo_file((int *)Pp->data->shape, databuffer, filename))
+                {
+                    cout << "bssn_class::Read_Pablo: on node# " << myrank
+                         << ", can not read " << filename << " after the Olliptic run!" << endl;
+                    MPI_Abort(MPI_COMM_WORLD, 1);
+                }
+                MyList<Block> *BL = Pp->data->blb;
+                while (BL)
+                {
+                    Block *cg = BL->data;
+                    if (myrank == cg->rank)
+                    {
+                        f_copy(DIM, cg->bbox, cg->bbox + DIM, cg->shape, cg->fgfs[phi0->sgfn],
+                               Pp->data->bbox, Pp->data->bbox + DIM, Pp->data->shape, databuffer,
+                               cg->bbox, cg->bbox + DIM);
+
+                        f_get_ansorg_nbhs(cg->shape, cg->X[0], cg->X[1], cg->X[2],
+                                          cg->fgfs[phi0->sgfn], cg->fgfs[trK0->sgfn],
+                                          cg->fgfs[gxx0->sgfn], cg->fgfs[gxy0->sgfn], cg->fgfs[gxz0->sgfn],
+                                          cg->fgfs[gyy0->sgfn], cg->fgfs[gyz0->sgfn], cg->fgfs[gzz0->sgfn],
+                                          cg->fgfs[Axx0->sgfn], cg->fgfs[Axy0->sgfn], cg->fgfs[Axz0->sgfn],
+                                          cg->fgfs[Ayy0->sgfn], cg->fgfs[Ayz0->sgfn], cg->fgfs[Azz0->sgfn],
+                                          cg->fgfs[Gmx0->sgfn], cg->fgfs[Gmy0->sgfn], cg->fgfs[Gmz0->sgfn],
+                                          cg->fgfs[Lap0->sgfn],
+                                          cg->fgfs[Sfx0->sgfn], cg->fgfs[Sfy0->sgfn], cg->fgfs[Sfz0->sgfn],
+                                          cg->fgfs[dtSfx0->sgfn], cg->fgfs[dtSfy0->sgfn], cg->fgfs[dtSfz0->sgfn],
+                                          Mass_here, Porg_here, Pmom_here, Spin_here, BH_NM);
+                    }
+                    if (BL == Pp->data->ble)
+                        break;
+                    BL = BL->next;
+                }
+                free(databuffer);
+                Pp = Pp->next;
+                grd++;
+            }
+        }
+
+        delete[] Porg_here;
+        delete[] Mass_here;
+        delete[] Pmom_here;
+        delete[] Spin_here;
+
+        Compute_Constraint();
+        // dump read_in initial data
+        for (int lev = 0; lev < GH->levels; lev++)
+            Parallel::Dump_Data(GH->PatL[lev], DumpList, 0, PhysTime, dT);
+    }
+}
+
+//================================================================================================
+
 void bssn_class::move_to_gpu() {
     DataMotionHelper::push_all_data_to_device(GH, myrank, StateList);
     DataMotionHelper::push_all_data_to_device(GH, myrank, RHSList);
@@ -2821,7 +3069,8 @@ void bssn_class::compute_Porg_rhs(double **BH_PS, double **BH_RHS, var *forx, va
             d_porg_shellf,
             h_porg_shellf,
             point_weight,
-            Symmetry
+            Symmetry,
+            false
         );
 
         int next_active_count = 0;

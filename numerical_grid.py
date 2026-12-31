@@ -54,13 +54,14 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
     if ( input_language == "Chinese" ):
         print( " 总网格层数   = ",   input_data.grid_level        )      ## 输出网格的总层数 | Output the total number of grid levels
         print( " 固定网格层数 = ",   input_data.static_grid_level )      ## 输出静态网格的层数 | Output the number of static grid levels
-        print( " 可移动网格层数 = ", input_data.moving_grid_level )      ## 输出可移动网格的层数 | Output the number of moving grid levels
+        for k in range(input_data.puncture_number):
+            print( " puncture", k, "可移动网格层数 = ", input_data.moving_grid_level[k], " 移动网格格点数 = ", input_data.moving_grid_number[k] )   ## 每个 puncture 的移动层数与格点数 | per-puncture moving levels and grid points
         print(                                                  )
-    elif ( input_language == "English" ):     
+    elif ( input_language == "English" ):
         print( " Number of Total Grid Level = ",          input_data.grid_level        )      ## 输出网格的总层数 | Output the total number of grid levels
         print( " Number of Static Grid Level = ",         input_data.static_grid_level )      ## 输出静态网格的层数 | Output the number of static grid levels
-        print( " Number of Moving Grid Level = ",         input_data.moving_grid_level )      ## 输出可移动网格的层数 | Output the number of moving grid levels
-        ## print( " Number of Points in Each Grid Level = ", input_data.grid_number    )      ## 输出每一层每一维数的网格格点数目 | Output the number of grid points in each dimension of each grid level
+        for k in range(input_data.puncture_number):
+            print( " Puncture", k, "Moving Grid Level = ", input_data.moving_grid_level[k], " Moving Grid Points = ", input_data.moving_grid_number[k] )  ## per-puncture moving levels and grid points
         print(                                                                         )
 
 
@@ -102,7 +103,18 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
     static_grid_number_z = int( (largest_box_Z_Max - largest_box_Z_Min) * ( static_grid_number_x / (largest_box_X_Max-largest_box_X_Min) ) )
     
     ## 定义整数数组，作为每一层可移动网格每一维的格点数 | Define an integer array as the number of grid points in each dimension of each moving grid level
-    moving_grid_number   = input_data.moving_grid_number   
+    ## moving_grid_level / moving_grid_number 支持逐 puncture 设置；给标量时广播为等长列表 | per-puncture lists; a scalar input is broadcast to a list
+    moving_grid_level_k  = [ input_data.moving_grid_level  ]*input_data.puncture_number if isinstance( input_data.moving_grid_level,  int ) else list( input_data.moving_grid_level  )
+    moving_grid_number   = [ input_data.moving_grid_number ]*input_data.puncture_number if isinstance( input_data.moving_grid_number, int ) else list( input_data.moving_grid_number )
+    max_moving_level     = max( moving_grid_level_k  )
+    max_moving_number    = max( moving_grid_number   )
+    if ( len(moving_grid_level_k) != input_data.puncture_number or len(moving_grid_number) != input_data.puncture_number ):
+        print( " Error: moving_grid_level / moving_grid_number must have length puncture_number " )
+        exit()
+    for k in range(input_data.puncture_number):
+        if ( moving_grid_number[k] % 4 != 0 ):
+            print( " Error: moving_grid_number[", k, "] must be a multiple of 4 (boundary alignment) " )
+            exit()
 
     #################################################
 
@@ -144,20 +156,26 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
     ## 初始化可移动网格 | Initialize the moving grids
 
     ##  定义实数数组，维度 grid_number * puncture_number * moving_grid_level，作为每一层可移动网格的 X Y Z 坐标 | Define real arrays of dimension grid_number * puncture_number * moving_grid_level as the X, Y, Z coordinates of each moving grid level
-    Moving_Grid_X = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number, input_data.moving_grid_number+1) )
-    Moving_Grid_Y = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number, input_data.moving_grid_number+1) ) 
-    Moving_Grid_Z = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number, input_data.moving_grid_number+1) )
+    ## 每个 puncture 的移动层数与格点数可以不同，数组按最大值分配；多余的 (层, puncture) 槽位不使用（有效性由 moving_grid_level_k[k] 判断）
+    ## per-puncture moving levels / grid points may differ; arrays are allocated to the maxima and unused slots are skipped (validity given by moving_grid_level_k[k])
+    Moving_Grid_X = numpy.zeros( (max_moving_level, input_data.puncture_number, max_moving_number+1) )
+    Moving_Grid_Y = numpy.zeros( (max_moving_level, input_data.puncture_number, max_moving_number+1) )
+    Moving_Grid_Z = numpy.zeros( (max_moving_level, input_data.puncture_number, max_moving_number+1) )
 
     #################################################
 
     ## 初始化可移动网格的坐标最小值、最大值 | Initialize the coordinate minima and maxima of the moving grids
 
-    Moving_Grid_X_Min = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number) ) 
-    Moving_Grid_X_Max = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number) )                
-    Moving_Grid_Y_Min = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number) )                
-    Moving_Grid_Y_Max = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number) )                
-    Moving_Grid_Z_Min = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number) )
-    Moving_Grid_Z_Max = numpy.zeros( (input_data.moving_grid_level, input_data.puncture_number) )          
+    Moving_Grid_X_Min = numpy.zeros( (max_moving_level, input_data.puncture_number) )
+    Moving_Grid_X_Max = numpy.zeros( (max_moving_level, input_data.puncture_number) )
+    Moving_Grid_Y_Min = numpy.zeros( (max_moving_level, input_data.puncture_number) )
+    Moving_Grid_Y_Max = numpy.zeros( (max_moving_level, input_data.puncture_number) )
+    Moving_Grid_Z_Min = numpy.zeros( (max_moving_level, input_data.puncture_number) )
+    Moving_Grid_Z_Max = numpy.zeros( (max_moving_level, input_data.puncture_number) )
+
+    ## 每个 puncture 的移动盒基准半宽（相对盒子中心） | base half-widths of each puncture's moving boxes (relative to the box center)
+    Moving_Base_Min = numpy.zeros( (max_moving_level, input_data.puncture_number) )
+    Moving_Base_Max = numpy.zeros( (max_moving_level, input_data.puncture_number) )
 
     #################################################
 
@@ -168,8 +186,9 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
             Grid_Resolution[i] = ( largest_box_X_Max - largest_box_X_Min ) / static_grid_number_x
         else:
             Grid_Resolution[i] = Grid_Resolution[i-1] / input_data.devide_factor
-    
-    for j in range(input_data.moving_grid_level) : 
+
+    ## 分辨率链与移动盒格点数无关（调节因子保证 h = h_parent / devide_factor），故仍是全局链 | the resolution chain is independent of the per-puncture point counts, so it stays global
+    for j in range(max_moving_level) :
         i = j + input_data.static_grid_level
         Grid_Resolution[i] = Grid_Resolution[i-1] / input_data.devide_factor
 
@@ -237,7 +256,7 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
                 if (Grid_Z_Min[i] + nn*Grid_Resolution[i]) < 0.0 < (Grid_Z_Min[i] + (nn+1)*Grid_Resolution[i]):
                     print( " before adjust: Grid Z_min = ", Grid_Z_Min[i] )
                     print( " before adjust: Grid Z_max = ", Grid_Z_Max[i] )
-                    grid_adjust   = Grid_X_Min[i] + (nn+1)*Grid_Resolution[i]
+                    grid_adjust   = Grid_Z_Min[i] + (nn+1)*Grid_Resolution[i]
                     Grid_Z_Min[i] = Grid_Z_Min[i] - grid_adjust
                     Grid_Z_Max[i] = Grid_Z_Max[i] - grid_adjust
                     print( " after adjust: Grid Z_min = ", Grid_Z_Min[i] )
@@ -253,41 +272,22 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
     
 
     ## 固定网格与可移动网格的格点数目不同，为保证相同分辨率，需要引入网格大小调节因子 | The static and moving grids have different numbers of grid points; to guarantee the same resolution, a grid-size adjustment factor is introduced
-    adjust_factor = input_data.moving_grid_number / input_data.static_grid_number
+    ## 每个 puncture 的格点数不同，调节因子逐 puncture 计算 | the point counts differ per puncture, so the factor is computed per puncture
+    adjust_factor = [ moving_grid_number[k] / input_data.static_grid_number for k in range(input_data.puncture_number) ]
 
-    ## 设置第一层可移动网格的坐标最大值与最小值 | Set the coordinate maxima and minima of the first moving grid level
-    i = input_data.static_grid_level 
-    if (i < input_data.grid_level):
- 
-        ## 原来的设定，移动网格可能变为长方体网格 | The old setup, in which the moving grid could become a cuboid grid
-        ## Grid_X_Min[i] = ( Grid_X_Min[i-1] / input_data.devide_factor ) * adjust_factor 
-        ## Grid_X_Max[i] = ( Grid_X_Max[i-1] / input_data.devide_factor ) * adjust_factor 
-        ## Grid_Y_Min[i] = ( Grid_Y_Min[i-1] / input_data.devide_factor ) * adjust_factor
-        ## Grid_Y_Max[i] = ( Grid_Y_Max[i-1] / input_data.devide_factor ) * adjust_factor
-        ## Grid_Z_Min[i] = ( Grid_Z_Min[i-1] / input_data.devide_factor ) * adjust_factor
-        ## Grid_Z_Max[i] = ( Grid_Z_Max[i-1] / input_data.devide_factor ) * adjust_factor
-
-        ## 现在的设定，总是保证移动网格为立方网格 | The current setup, which always keeps the moving grid cubic
-        Grid_X_Min[i] = - ( 0.5 * (Grid_X_Max[i-1] - Grid_X_Min[i-1]) / input_data.devide_factor ) * adjust_factor
-        Grid_X_Max[i] = - Grid_X_Min[i] 
-
-        Grid_Y_Min[i] = Grid_X_Min[i]
-        Grid_Y_Max[i] = Grid_X_Max[i]
-        Grid_Z_Min[i] = Grid_X_Min[i]
-        Grid_Z_Max[i] = Grid_X_Max[i]
-
-        ## print( " Grid_X_Max[i] = ", Grid_X_Max[i] )
-        ## print( " Grid_Y_Max[i] = ", Grid_Y_Max[i] )
-
-    ## 设置其它层可移动网格的坐标最大值与最小值 | Set the coordinate maxima and minima of the other moving grid levels
-    for j in range(input_data.moving_grid_level-1) :
-        k = input_data.static_grid_level + j
-        Grid_X_Min[k+1] = Grid_X_Min[k] / input_data.devide_factor    
-        Grid_X_Max[k+1] = Grid_X_Max[k] / input_data.devide_factor    
-        Grid_Y_Min[k+1] = Grid_Y_Min[k] / input_data.devide_factor
-        Grid_Y_Max[k+1] = Grid_Y_Max[k] / input_data.devide_factor
-        Grid_Z_Min[k+1] = Grid_Z_Min[k] / input_data.devide_factor
-        Grid_Z_Max[k+1] = Grid_Z_Max[k] / input_data.devide_factor
+    ## 设置各层可移动网格（相对盒子中心）的基准半宽 | Set the base half-widths (relative to the box center) of the moving grid levels
+    ## 第一层移动网格以最细的固定网格为父层，且总是保证移动网格为立方网格 | the first moving level takes the finest static level as parent, and the moving grid is always kept cubic
+    ## 更深的移动网格以同一个 puncture 的上一层移动盒为父层 | deeper moving levels take the same puncture's previous moving box as parent
+    ## 每颗 puncture 的移动层数可以不同（moving_grid_level_k[k]） | the number of moving levels can differ per puncture
+    for k in range(input_data.puncture_number) :
+        for j in range(moving_grid_level_k[k]) :
+            if j==0 :
+                i = input_data.static_grid_level
+                Moving_Base_Min[j,k] = - ( 0.5 * (Grid_X_Max[i-1] - Grid_X_Min[i-1]) / input_data.devide_factor ) * adjust_factor[k]
+                Moving_Base_Max[j,k] = - Moving_Base_Min[j,k]
+            else :
+                Moving_Base_Min[j,k] = Moving_Base_Min[j-1,k] / input_data.devide_factor
+                Moving_Base_Max[j,k] = Moving_Base_Max[j-1,k] / input_data.devide_factor
     
     ## 设置最外层球壳格点 shell patch 的坐标最大值和最小值 | Set the coordinate maxima and minima of the outermost shell-patch grid points
 
@@ -345,15 +345,19 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
 
     ## 线性格点 | Linear grid points
   
-    if ( input_data.moving_grid_type == "Linear" ): 
-    
+    if ( input_data.moving_grid_type == "Linear" ):
+
         ## 对可移动网格层数进行循环 | Loop over the moving grid levels
-        for j in range(input_data.moving_grid_level) : 
+        for j in range(max_moving_level) :
 
             i = j + input_data.static_grid_level
-        
+
             ## 对 Puncture 数目进行循环 | Loop over the number of Punctures
             for k in range(input_data.puncture_number) :
+
+                ## 该 puncture 的移动层数为 moving_grid_level_k[k]，超过的层不存在，直接跳过 | this puncture only has moving_grid_level_k[k] moving levels; skip the rest
+                if ( j >= moving_grid_level_k[k] ) :
+                    continue
             
                 ## 将 Puncture 的位置进行调整 | Adjust the position of the Puncture
                 if j==0 :
@@ -389,7 +393,7 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
 
 
                 elif j>0 :
-                    for m in range(moving_grid_number) :
+                    for m in range(moving_grid_number[k]) :
                 
                         if ( Moving_Grid_X[j-1,k,m] <= puncture[k,0] <= Moving_Grid_X[j-1,k,m+1] ):
                             if ( abs( puncture[k,0] - Moving_Grid_X[j-1,k,m] )  <  ( Grid_Resolution[i]/2.0 ) ):
@@ -431,13 +435,13 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
                     adjust_puncture[k,2] = 0.00
                     ## adjust_puncture[k,2] = f"{ adjust_puncture[k,2]:.2f }
             
-                ## 第 j 层可移动网格的 XYZ 坐标最小值（或最大值） = 第 i 层网格的 XYZ 坐标最小值（或最大值） + 第 k 个 puncture 的 XYZ 坐标 | The XYZ coordinate minimum (or maximum) of the j-th moving grid level = the XYZ coordinate minimum (or maximum) of the i-th grid level + the XYZ coordinate of the k-th puncture
-                Moving_Grid_X_Min[j,k] = adjust_puncture[k,0] + Grid_X_Min[i]  
-                Moving_Grid_X_Max[j,k] = adjust_puncture[k,0] + Grid_X_Max[i]  
-                Moving_Grid_Y_Min[j,k] = adjust_puncture[k,1] + Grid_Y_Min[i]  
-                Moving_Grid_Y_Max[j,k] = adjust_puncture[k,1] + Grid_Y_Max[i]  
-                Moving_Grid_Z_Min[j,k] = adjust_puncture[k,2] + Grid_Z_Min[i]  
-                Moving_Grid_Z_Max[j,k] = adjust_puncture[k,2] + Grid_Z_Max[i]
+                ## 第 j 层可移动网格的 XYZ 坐标最小值（或最大值） = 该 puncture 第 j 层移动盒的基准半宽 + 第 k 个 puncture 的 XYZ 坐标 | The XYZ coordinate minimum (or maximum) of the j-th moving grid level = this puncture's base half-width at level j + the XYZ coordinate of the k-th puncture
+                Moving_Grid_X_Min[j,k] = adjust_puncture[k,0] + Moving_Base_Min[j,k]
+                Moving_Grid_X_Max[j,k] = adjust_puncture[k,0] + Moving_Base_Max[j,k]
+                Moving_Grid_Y_Min[j,k] = adjust_puncture[k,1] + Moving_Base_Min[j,k]
+                Moving_Grid_Y_Max[j,k] = adjust_puncture[k,1] + Moving_Base_Max[j,k]
+                Moving_Grid_Z_Min[j,k] = adjust_puncture[k,2] + Moving_Base_Min[j,k]
+                Moving_Grid_Z_Max[j,k] = adjust_puncture[k,2] + Moving_Base_Max[j,k]
             
                 ## 为了防止 C++ 程度读入数据出错 | To prevent the C++ program from reading in data incorrectly
                 ## 如果遇到很小的数 1e-10，保留 2 位小数，不使用科学技术法 | If a very small number such as 1e-10 occurs, keep 2 decimal places and do not use scientific notation
@@ -466,9 +470,10 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
                     print( f" adjust_puncture[{i},{k},2] = { adjust_puncture[k,2] } " )
             
                 ## 利用 numpy 设置线性格点，参数表示起始值 Rmin，最大值 Rmax，格点数目 Rnum | Use numpy to set up linear grid points, where the parameters denote the starting value Rmin, the maximum value Rmax, and the number of grid points Rnum
-                Moving_Grid_X[j,k] = numpy.linspace( Moving_Grid_X_Min[j,k], Moving_Grid_X_Max[j,k], moving_grid_number + 1 )  
-                Moving_Grid_Y[j,k] = numpy.linspace( Moving_Grid_Y_Min[j,k], Moving_Grid_Y_Max[j,k], moving_grid_number + 1 )
-                Moving_Grid_Z[j,k] = numpy.linspace( Moving_Grid_Z_Min[j,k], Moving_Grid_Z_Max[j,k], moving_grid_number + 1 )
+                ## 数组行按最大格点数分配，这里只填有效的前缀；后缀零值不使用 | rows are allocated to the max count; only the valid prefix is filled (the zero tail is unused)
+                Moving_Grid_X[j,k,:moving_grid_number[k]+1] = numpy.linspace( Moving_Grid_X_Min[j,k], Moving_Grid_X_Max[j,k], moving_grid_number[k] + 1 )
+                Moving_Grid_Y[j,k,:moving_grid_number[k]+1] = numpy.linspace( Moving_Grid_Y_Min[j,k], Moving_Grid_Y_Max[j,k], moving_grid_number[k] + 1 )
+                Moving_Grid_Z[j,k,:moving_grid_number[k]+1] = numpy.linspace( Moving_Grid_Z_Min[j,k], Moving_Grid_Z_Max[j,k], moving_grid_number[k] + 1 )
         
     else:
         if ( input_language == "Chinese" ):
@@ -501,8 +506,8 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
                             Grid_X_Max,    Grid_Y_Max,    Grid_Z_Max,    Moving_Grid_X_Max, Moving_Grid_Y_Max, Moving_Grid_Z_Max, \
                             Grid_X_Min,    Grid_Y_Min,    Grid_Z_Min,    Moving_Grid_X_Min, Moving_Grid_Y_Min, Moving_Grid_Z_Min, \
                             static_grid_number_x,         static_grid_number_y,             static_grid_number_z,                 \
-                            Shell_R_Min,   Shell_R_Max ):
-        
+                            Shell_R_Min,   Shell_R_Max,   moving_grid_level_k, moving_grid_number_k ):
+
             self.Shell_R_Min   = Shell_R_Min
             self.Shell_R_Max   = Shell_R_Max
             self.Static_Grid_X = Static_Grid_X
@@ -526,6 +531,11 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
             self.static_grid_number_x = static_grid_number_x
             self.static_grid_number_y = static_grid_number_y
             self.static_grid_number_z = static_grid_number_z
+            ## 每个 puncture 的移动层数与移动网格格点数（列表） | per-puncture moving levels and moving-grid point counts (lists)
+            self.moving_grid_level_k  = moving_grid_level_k
+            self.moving_grid_number_k = moving_grid_number_k
+            ## 每个全局移动层上实际存在的 puncture 列表（紧凑编号用） | the punctures actually present at each global moving level (for compact box numbering)
+            self.level_puncture_map = [ [ k for k in range(input_data.puncture_number) if j < moving_grid_level_k[k] ] for j in range(max(moving_grid_level_k)) ]
 
     
     ## 函数的新版返回不再需要这个 class | The new-style return of the function no longer needs this class
@@ -582,7 +592,7 @@ def generate_initial_AMR_grid( input_language, puncture_data_input ):
                                                     Grid_X_Max,    Grid_Y_Max,    Grid_Z_Max,    Moving_Grid_X_Max, Moving_Grid_Y_Max, Moving_Grid_Z_Max, \
                                                     Grid_X_Min,    Grid_Y_Min,    Grid_Z_Min,    Moving_Grid_X_Min, Moving_Grid_Y_Min, Moving_Grid_Z_Min, \
                                                     static_grid_number_x,         static_grid_number_y,             static_grid_number_z,                 \
-                                                    Shell_R_Min,   Shell_R_Max )
+                                                    Shell_R_Min,   Shell_R_Max,   moving_grid_level_k, moving_grid_number )
     
     ## 以下为测试，检查是否创建正确的 class 实例 | The following is a test to check whether the correct class instance has been created
     '''
@@ -666,45 +676,15 @@ def plot_initial_grid( input_language, initial_AMR_grid_data ):
                   marker='.',                     # 点的形状为圆点 | The marker shape is a round dot
                   linestyle='' )                  # 线型为空，也即点与点之间不用线连接 | Empty line style, i.e. the points are not connected by lines
                   
-    ## 依次画出可移动网格 | Plot the moving grids one by one
+    ## 依次画出可移动网格（每个 puncture 的移动层数可以不同，只画实际存在的层） | Plot the moving grids one by one (per-puncture levels may differ; only plot the levels that exist)
 
-    if (input_data.moving_grid_level > 0):
-        for k in range(input_data.puncture_number):
-            Xk0, Yk0 = numpy.meshgrid( initial_AMR_grid_data.Moving_Grid_X[0,k], initial_AMR_grid_data.Moving_Grid_Y[0,k] )
-            plt.plot( Xk0, Yk0,                       # 画出第 0 层可移动格点 | Plot the level-0 moving grid points
-                      color='cyan',  	              # 全部点设置为青蓝色 | Set all points to cyan
-                      marker='.',  	              # 点的形状为圆点 | The marker shape is a round dot
-                      linestyle='' )                  # 线型为空，也即点与点之间不用线连接 | Empty line style, i.e. the points are not connected by lines
- 
-    if (input_data.moving_grid_level > 1):
-        for k in range(input_data.puncture_number):
-            Xk1, Yk1 = numpy.meshgrid( initial_AMR_grid_data.Moving_Grid_X[1,k], initial_AMR_grid_data.Moving_Grid_Y[1,k] )
-            plt.plot( Xk1, Yk1,                       # 画出第 1 层可移动格点 | Plot the level-1 moving grid points
-                      color='blue',                   # 全部点设置为蓝色 | Set all points to blue
-                      marker='.',                     # 点的形状为圆点 | The marker shape is a round dot
-                      linestyle='' )                  # 线型为空，也即点与点之间不用线连接 | Empty line style, i.e. the points are not connected by lines
-    
-    if (input_data.moving_grid_level > 2):
-        for k in range(input_data.puncture_number):
-            Xk2, Yk2 = numpy.meshgrid( initial_AMR_grid_data.Moving_Grid_X[2,k], initial_AMR_grid_data.Moving_Grid_Y[2,k] )
-            plt.plot( Xk2, Yk2,                       # 画出第 1 层可移动格点 | Plot the level-1 moving grid points
-                      color='navy',                   # 全部点设置为深蓝色 | Set all points to dark blue
-                      marker='.',                     # 点的形状为圆点 | The marker shape is a round dot
-                      linestyle='' )                  # 线型为空，也即点与点之间不用线连接 | Empty line style, i.e. the points are not connected by lines
-
-    if (input_data.moving_grid_level > 3):
-        for k in range(input_data.puncture_number):
-            Xk3, Yk3 = numpy.meshgrid( initial_AMR_grid_data.Moving_Grid_X[3,k], initial_AMR_grid_data.Moving_Grid_Y[3,k] )
-            plt.plot( Xk3, Yk3,                       # 画出第 1 层可移动格点 | Plot the level-1 moving grid points
-                      color='gray',                   # 全部点设置为灰色 | Set all points to gray
-                      marker='.',                     # 点的形状为圆点 | The marker shape is a round dot
-                      linestyle='' )                  # 线型为空，也即点与点之间不用线连接 | Empty line style, i.e. the points are not connected by lines
-    
-    if (input_data.moving_grid_level > 4):
-        for k in range(input_data.puncture_number):
-            Xk4, Yk4 = numpy.meshgrid( initial_AMR_grid_data.Moving_Grid_X[4,k], initial_AMR_grid_data.Moving_Grid_Y[4,k] )
-            plt.plot( Xk4, Yk4,                       # 画出第 1 层可移动格点 | Plot the level-1 moving grid points
-                      color='black',                  # 全部点设置为灰色 | Set all points to gray
+    moving_colors = [ 'cyan', 'blue', 'navy', 'gray', 'black' ]     ## 每层移动网格的颜色 | the color of each moving level
+    for j in range( min( 5, len(initial_AMR_grid_data.level_puncture_map) ) ):
+        for k in initial_AMR_grid_data.level_puncture_map[j]:
+            nk = initial_AMR_grid_data.moving_grid_number_k[k]
+            Xkj, Ykj = numpy.meshgrid( initial_AMR_grid_data.Moving_Grid_X[j,k,:nk+1], initial_AMR_grid_data.Moving_Grid_Y[j,k,:nk+1] )
+            plt.plot( Xkj, Ykj,                       # 画出第 j 层可移动格点 | Plot the level-j moving grid points
+                      color=moving_colors[j],         # 每层使用各自的颜色 | each level uses its own color
                       marker='.',                     # 点的形状为圆点 | The marker shape is a round dot
                       linestyle='' )                  # 线型为空，也即点与点之间不用线连接 | Empty line style, i.e. the points are not connected by lines
     
@@ -778,55 +758,59 @@ def append_AMSSNCKU_cgh_input( input_language, initial_AMR_grid_data ):
         print( f"cgh::bbox[{i}][0][4]  = { initial_AMR_grid_data.Grid_Y_Max[i] } ", file=file1 )
         print( f"cgh::bbox[{i}][0][5]  = { initial_AMR_grid_data.Grid_Z_Max[i] } ", file=file1 )
 
-    ## 输出可移动网格的信息 | Output the moving grid information 
-       
+    ## 输出可移动网格的信息 | Output the moving grid information
+
     ## 对可移动网格层数进行循环 | Loop over the moving grid levels
-    
-    for i in range(input_data.moving_grid_level):
+    ## 每个 puncture 的移动层数可以不同；某层只给实际存在移动盒的 puncture 输出盒子 | per-puncture moving levels may differ; at each level only the punctures that actually have a box there are written
+
+    for i in range( len(initial_AMR_grid_data.level_puncture_map) ):
 
         j = i + input_data.static_grid_level
-        print( f"cgh::grids[{j}]       = { input_data.puncture_number }", file=file1 )
+        punctures_this_level = initial_AMR_grid_data.level_puncture_map[i]
+        print( f"cgh::grids[{j}]       = { len(punctures_this_level) }", file=file1 )
 
-        ## 对 Puncture 数目进行循环 | Loop over the number of Punctures
-        for k in range(input_data.puncture_number):
+        ## 对该层实际存在的 Puncture 进行循环；盒子序号 kp 为层内紧凑编号（C 端的第二个索引是层内盒子序号，不是 Puncture 序号）
+        ## Loop over the punctures present at this level; kp is the compact box index within the level (the C-side second index numbers boxes within the level, not punctures)
+        for kp, k in enumerate(punctures_this_level):
+            N_mov = initial_AMR_grid_data.moving_grid_number_k[k]
 
-            if ( input_data.Symmetry == "octant-symmetry" ): 
-                print( f"cgh::shape[{j}][{k}][0] = { input_data.moving_grid_number//2 } ", file=file1 )
-                print( f"cgh::shape[{j}][{k}][1] = { input_data.moving_grid_number//2 } ", file=file1 )
-                print( f"cgh::shape[{j}][{k}][2] = { input_data.moving_grid_number//2 } ", file=file1 )
-            elif ( input_data.Symmetry == "equatorial-symmetry" ): 
-                print( f"cgh::shape[{j}][{k}][0] = { input_data.moving_grid_number } ",    file=file1 )
-                print( f"cgh::shape[{j}][{k}][1] = { input_data.moving_grid_number } ",    file=file1 )
-                print( f"cgh::shape[{j}][{k}][2] = { input_data.moving_grid_number//2 } ", file=file1 )
+            if ( input_data.Symmetry == "octant-symmetry" ):
+                print( f"cgh::shape[{j}][{kp}][0] = { N_mov//2 } ", file=file1 )
+                print( f"cgh::shape[{j}][{kp}][1] = { N_mov//2 } ", file=file1 )
+                print( f"cgh::shape[{j}][{kp}][2] = { N_mov//2 } ", file=file1 )
+            elif ( input_data.Symmetry == "equatorial-symmetry" ):
+                print( f"cgh::shape[{j}][{kp}][0] = { N_mov } ",    file=file1 )
+                print( f"cgh::shape[{j}][{kp}][1] = { N_mov } ",    file=file1 )
+                print( f"cgh::shape[{j}][{kp}][2] = { N_mov//2 } ", file=file1 )
             elif ( input_data.Symmetry == "no-symmetry" ):
-                print( f"cgh::shape[{j}][{k}][0] = { input_data.moving_grid_number } ",    file=file1 )
-                print( f"cgh::shape[{j}][{k}][1] = { input_data.moving_grid_number } ",    file=file1 )
-                print( f"cgh::shape[{j}][{k}][2] = { input_data.moving_grid_number } ",    file=file1 )   
+                print( f"cgh::shape[{j}][{kp}][0] = { N_mov } ",    file=file1 )
+                print( f"cgh::shape[{j}][{kp}][1] = { N_mov } ",    file=file1 )
+                print( f"cgh::shape[{j}][{kp}][2] = { N_mov } ",    file=file1 )
             else:
                 print( " Symmetry Setting Error" )
 
             ## 原设定 | Original setup
-            ## print( f"cgh::bbox[{j}][{k}][0]  = { initial_AMR_grid_data.Moving_Grid_X_Min[i,k] } ", file=file1 )
-            ## print( f"cgh::bbox[{j}][{k}][1]  = { initial_AMR_grid_data.Moving_Grid_Y_Min[i,k] } ", file=file1 )
+            ## print( f"cgh::bbox[{j}][{kp}][0]  = { initial_AMR_grid_data.Moving_Grid_X_Min[i,k] } ", file=file1 )
+            ## print( f"cgh::bbox[{j}][{kp}][1]  = { initial_AMR_grid_data.Moving_Grid_Y_Min[i,k] } ", file=file1 )
 
             if ( input_data.Symmetry == "octant-symmetry" ):
-                print( f"cgh::bbox[{j}][{k}][0]  = { max(0.0, initial_AMR_grid_data.Moving_Grid_X_Min[i,k]) } ", file=file1 )
-                print( f"cgh::bbox[{j}][{k}][1]  = { max(0.0, initial_AMR_grid_data.Moving_Grid_Y_Min[i,k]) } ", file=file1 )
-                print( f"cgh::bbox[{j}][{k}][2]  = { max(0.0, initial_AMR_grid_data.Moving_Grid_Z_Min[i,k]) } ", file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][0]  = { max(0.0, initial_AMR_grid_data.Moving_Grid_X_Min[i,k]) } ", file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][1]  = { max(0.0, initial_AMR_grid_data.Moving_Grid_Y_Min[i,k]) } ", file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][2]  = { max(0.0, initial_AMR_grid_data.Moving_Grid_Z_Min[i,k]) } ", file=file1 )
             elif ( input_data.Symmetry == "equatorial-symmetry" ):
-                print( f"cgh::bbox[{j}][{k}][0]  = { initial_AMR_grid_data.Moving_Grid_X_Min[i,k] } ",           file=file1 )
-                print( f"cgh::bbox[{j}][{k}][1]  = { initial_AMR_grid_data.Moving_Grid_Y_Min[i,k] } ",           file=file1 )
-                print( f"cgh::bbox[{j}][{k}][2]  = { max(0.0, initial_AMR_grid_data.Moving_Grid_Z_Min[i,k]) } ", file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][0]  = { initial_AMR_grid_data.Moving_Grid_X_Min[i,k] } ",           file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][1]  = { initial_AMR_grid_data.Moving_Grid_Y_Min[i,k] } ",           file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][2]  = { max(0.0, initial_AMR_grid_data.Moving_Grid_Z_Min[i,k]) } ", file=file1 )
             elif ( input_data.Symmetry == "no-symmetry" ):
-                print( f"cgh::bbox[{j}][{k}][0]  = { initial_AMR_grid_data.Moving_Grid_X_Min[i,k] } ", file=file1 )
-                print( f"cgh::bbox[{j}][{k}][1]  = { initial_AMR_grid_data.Moving_Grid_Y_Min[i,k] } ", file=file1 )
-                print( f"cgh::bbox[{j}][{k}][2]  = { initial_AMR_grid_data.Moving_Grid_Z_Min[i,k] } ", file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][0]  = { initial_AMR_grid_data.Moving_Grid_X_Min[i,k] } ", file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][1]  = { initial_AMR_grid_data.Moving_Grid_Y_Min[i,k] } ", file=file1 )
+                print( f"cgh::bbox[{j}][{kp}][2]  = { initial_AMR_grid_data.Moving_Grid_Z_Min[i,k] } ", file=file1 )
             else:
                 print( " Symmetry Setting Error" )
 
-            print( f"cgh::bbox[{j}][{k}][3]  = { initial_AMR_grid_data.Moving_Grid_X_Max[i,k] } ",     file=file1 )
-            print( f"cgh::bbox[{j}][{k}][4]  = { initial_AMR_grid_data.Moving_Grid_Y_Max[i,k] } ",     file=file1 )
-            print( f"cgh::bbox[{j}][{k}][5]  = { initial_AMR_grid_data.Moving_Grid_Z_Max[i,k] } ",     file=file1 )
+            print( f"cgh::bbox[{j}][{kp}][3]  = { initial_AMR_grid_data.Moving_Grid_X_Max[i,k] } ",     file=file1 )
+            print( f"cgh::bbox[{j}][{kp}][4]  = { initial_AMR_grid_data.Moving_Grid_Y_Max[i,k] } ",     file=file1 )
+            print( f"cgh::bbox[{j}][{kp}][5]  = { initial_AMR_grid_data.Moving_Grid_Z_Max[i,k] } ",     file=file1 )
 
     ## 输出 BSSN 的相关设定 | Output the BSSN-related settings
     

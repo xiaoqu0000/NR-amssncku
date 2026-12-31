@@ -1,0 +1,23 @@
+# Olliptic 参数文件：单个 Schwarzschild puncture 黑洞初始数据
+# 用法：./Olliptic -i SingleBH.par
+# 质量参数 1.0，位于原点（位置/动量/自旋不指定时默认为 0）
+# 验证标准：日志中 ADM mass 应约等于 1.0
+
+# ---- 求解问题 ----
+-eq Punctures
+-B Robin
+-NumBH 1
+-bhmp1 1.0
+
+# ---- 网格 ----
+-N 65
+-O 2
+-l 3
+-L 100
+
+# ---- 求解器 ----
+-s 1e-10
+
+# ---- 输出 ----
+-o SingleBH
+-pc no

@@ -168,45 +168,8 @@ main_program_function.generate_macrodef_file( input_language )
 ## 屏幕输出正在编译 AMSS-NCKU | Print to the screen that AMSS-NCKU is being compiled
 print_information.print_compile_AMSS_NCKU( input_language )
 
-## 根据输入文件中选择的计算方式（CPU 或 GPU） | According to the calculation mode (CPU or GPU) chosen in the input file
-AMSS_NCKU_source_path = main_program_function.select_source_path( input_language )
-
-AMSS_NCKU_compile_path = os.path.join(File_directory, "AMSS_NCKU_compile")
-
-###############################
-
-## 如果 AMSS-NCKU 的源文件夹不存在，则输出编译出错的信息 | If the AMSS-NCKU source folder does not exist, print the compilation error message
-
-if not os.path.exists(AMSS_NCKU_source_path):
-    print_information.print_compile_AMSS_NCKU_debug( input_language )  ## 输出编译出错的信息 | Print the compilation error message
-    
-###############################
-
-# 拷贝 AMSS-NCKU 的源文件（CPU 或 GPU 代码），准备编译 | Copy the AMSS-NCKU source files (CPU or GPU code) to prepare for compilation
-shutil.copytree(AMSS_NCKU_source_path, AMSS_NCKU_compile_path)    
-
-# 将整个src文件夹复制到dst位置 | Copy the whole src folder to the dst location
-# shutil.copytree(src, dst)
-
-# 拷贝 CPU 与 GPU 计算共用的组件：后牛顿演化程序 PNOrbit 和 TwoPuncture 初值程序 | Copy the components shared by the CPU and GPU calculations: the post-Newtonian evolution program PNOrbit and the TwoPuncture initial-data program
-AMSS_NCKU_shared_path = "AMSS_NCKU_source"
-
-PNOrbit_source_path = os.path.join(AMSS_NCKU_shared_path, "PN_Orbit")
-if os.path.exists(PNOrbit_source_path):
-    shutil.copytree(PNOrbit_source_path, os.path.join(AMSS_NCKU_compile_path, "PN_Orbit"))
-
-TwoPuncture_source_path = os.path.join(AMSS_NCKU_shared_path, "TwoPuncture_OMP")
-if os.path.exists(TwoPuncture_source_path):
-    shutil.copytree(TwoPuncture_source_path, os.path.join(AMSS_NCKU_compile_path, "TwoPuncture_OMP"))
-
-# 将生成的宏文件拷贝进 AMSS-NCKU 的代码文件夹 | Copy the generated macro files into the AMSS-NCKU code folder
-
-macrodef_h_path  = os.path.join(File_directory, "macrodef.h") 
-macrodef_fh_path = os.path.join(File_directory, "macrodef.fh") 
-
-shutil.copy2(macrodef_h_path,  AMSS_NCKU_compile_path)
-shutil.copy2(macrodef_fh_path, AMSS_NCKU_compile_path)
-
+## 拷贝源码、合并公共源码、拷贝初值程序源码与宏文件 | Copy the sources, merge the common sources, and copy the initial-data solver sources and the macro files
+AMSS_NCKU_compile_path = main_program_function.prepare_compile_directory( input_language, File_directory )
 
 ###############################
 
@@ -228,12 +191,22 @@ if (input_data.Initial_Data_Method == "Ansorg-TwoPuncture" ):
 else:
     print()
     
-## 如果设置 puncture 的方式选为 Automatically-BBH，且允许后牛顿演化，编译可执行文件 PNOrbit | If the puncture setup is chosen as Automatically-BBH and post-Newtonian evolution is allowed, compile the executable PNOrbit 
+## 仅 Olliptic-NPuncture 需要编译 Olliptic | only Olliptic-NPuncture needs the Olliptic executable
+
+if ( main_program_function.olliptic_required() ):
+    makefile_and_run.makefile_Olliptic( input_language )
+else:
+    print()
+    
+## 如果设置 puncture 的方式选为 Automatically-BBH，且允许后牛顿演化，编译可执行文件 PNOrbit（偏心模式 orbit_type = "eccentric" 时为 PNOrbitEcc） | If the puncture setup is chosen as Automatically-BBH and post-Newtonian evolution is allowed, compile the executable PNOrbit (PNOrbitEcc when orbit_type = "eccentric")
 ## 如果设置 puncture 的方式选为 Manually，或 Allow_PN_Evaluation 选为 "no"，则跳过这一步 | If the puncture setup is chosen as Manually, or Allow_PN_Evaluation is set to "no", skip this step
 
-if ( input_data.puncture_data_set == "Automatically-BBH" and input_data.Allow_PN_Evaluation == "yes" ): 
-    makefile_and_run.makefile_PNOrbit( input_language )
-else: 
+if ( input_data.puncture_data_set == "Automatically-BBH" and input_data.Allow_PN_Evaluation == "yes" ):
+    if ( getattr( input_data, "orbit_type", "quasi-circular" ) == "eccentric" ):
+        makefile_and_run.makefile_PNOrbitEcc( input_language )
+    else:
+        makefile_and_run.makefile_PNOrbit( input_language )
+else:
     print()
     
 ###########################
@@ -246,101 +219,90 @@ print()
 
 ##################################################################
 
-## 将 AMSS-NCKU 程序可执行文件 ABE 复制到程序运行的文件夹 | Copy the AMSS-NCKU executable ABE to the program's running folder
-
-if (input_data.GPU_Calculation == "no"):
-    ABE_file = os.path.join(AMSS_NCKU_compile_path, "ABE")
-elif (input_data.GPU_Calculation == "yes"):
-    ABE_file = os.path.join(AMSS_NCKU_compile_path, "ABEGPU")
-
-if not os.path.exists( ABE_file ):
-    print_information.print_no_ABE_error( input_language )  ## 屏幕输出不存在 ABE/ABEGPU 的报错信息 | Print to the screen the error message that ABE/ABEGPU does not exist
-
-## 复制可执行文件 ABE 到程序运行目录 | Copy the executable ABE to the program's running directory
-shutil.copy2(ABE_file, output_directory)
-
-###########################
-
-## 如果初值方法选为 TwoPuncture，将 AMSS-NCKU 程序可执行文件 TwoPunctureABE 复制到程序运行的文件夹 | If the initial-data method is chosen as TwoPuncture, copy the AMSS-NCKU executable TwoPunctureABE to the program's running folder
-
-TwoPuncture_file = os.path.join(AMSS_NCKU_compile_path, "TwoPunctureABE")
-
-if ( input_data.Initial_Data_Method == "Ansorg-TwoPuncture" ):
-
-    ## 如果找不到可执行文件 TwoPunctureABE，屏幕输出报错信息 | If the executable TwoPunctureABE cannot be found, print the error message to the screen
-    if not os.path.exists( TwoPuncture_file ):
-        print_information.print_no_TwoPunture_error( input_language ) 
-
-    ## 复制可执行文件 TwoPunctureABE 到程序运行目录 | Copy the executable TwoPunctureABE to the program's running directory
-    shutil.copy2(TwoPuncture_file, output_directory)
-
-###########################
-
-## 如果设置 puncture 的方式选为 Automatically-BBH，且允许后牛顿演化 | If the puncture setup is chosen as Automatically-BBH and post-Newtonian evolution is allowed
-## 将 AMSS-NCKU 程序可执行文件 PNOrbit 拷贝到程序运行的文件夹 | Copy the AMSS-NCKU executable PNOrbit to the program's running folder
-
-PNOrbit_file = os.path.join(AMSS_NCKU_compile_path, "PNOrbit")
-
-if ( input_data.puncture_data_set == "Automatically-BBH" and input_data.Allow_PN_Evaluation == "yes" ):
-    
-    ## 如果找不到可执行文件 PNOrbit，屏幕输出报错信息 | If the executable PNOrbit cannot be found, print the error message to the screen
-    if not os.path.exists( PNOrbit_file ):
-        print_information.print_no_PNOrbit_error( input_language ) 
-
-    ## 复制可执行文件 PNOrbit 到程序运行目录 | Copy the executable PNOrbit to the program's running directory
-    shutil.copy2(PNOrbit_file, output_directory)
+## 拷贝可执行文件到运行目录 | Copy the executables to the running directory
+main_program_function.copy_executables_to_output( input_language, AMSS_NCKU_compile_path, output_directory )
 
 ##################################################################
 
 ## 如果设置 puncture 的方式选为 Automatically-BBH，且允许后牛顿演化，生成并运行 PNOrbit 程序 | If the puncture setup is chosen as Automatically-BBH and post-Newtonian evolution is allowed, generate and run the PNOrbit program
 ## 用后牛顿演化计算更精确的双星轨道参数（从 Distance_initial 演化到 Distance_final） | Use post-Newtonian evolution to compute more accurate binary orbit parameters (evolving from Distance_initial to Distance_final)
+## 偏心模式 orbit_type = "eccentric" 时改用 PNOrbitEcc：从远心点（Distance_PN_initial，偏心率 e0）含辐射演化到目标半长轴 a = Distance_PN_final/(1+e0)，终态取目标轨道的转折点（Pr = 0；偏心率按 Peters 规律衰减） | In the eccentric mode (orbit_type = "eccentric") PNOrbitEcc is used instead: evolve with radiation from the apastron (Distance_PN_initial, eccentricity e0) down to the target semi-major axis a = Distance_PN_final/(1+e0); the final state is a turning point of the target orbit (Pr = 0; the eccentricity decays per Peters)
 ## 如果 Allow_PN_Evaluation 选为 "no"，则跳过 PNOrbit | If Allow_PN_Evaluation is set to "no", skip PNOrbit
 
 if ( input_data.puncture_data_set == "Automatically-BBH" and input_data.Allow_PN_Evaluation == "yes" ):
 
-    ## 屏幕输出生成 PNOrbit 输入文件 | Print to the screen that the PNOrbit input file is being generated
-    print_information.print_generate_PNOrbit_input( input_language )
-    
-    import generate_PNOrbit_input
-    
-    ## 生成 PNOrbit 的输入文件 | Generate the input file of PNOrbit
-    generate_PNOrbit_input.generate_AMSSNCKU_PNOrbit_input( input_language, puncture_data )
-    print_information.print_finish_PNOrbit_input( input_language )   ## 屏幕输出 PNOrbit 的输入文件已完成 | Print to the screen that the PNOrbit input file has been completed
-    
-    ## 生成的 PNOrbit 输入文件名 | The generated PNOrbit input file name
-    AMSS_NCKU_PNOrbit_inputfile      = 'AMSS-NCKU-PNOrbit.input'
-    AMSS_NCKU_PNOrbit_inputfile_path = os.path.join( File_directory, AMSS_NCKU_PNOrbit_inputfile )
- 
-    ## 复制并重命名文件（PNOrbit 程序读取当前目录下的 PN_Orbit.par） | Copy and rename the file (the PNOrbit program reads PN_Orbit.par in the current directory)
-    shutil.copy2( AMSS_NCKU_PNOrbit_inputfile_path, os.path.join(output_directory, 'PN_Orbit.par') )
-    
-    ###########################
+    if ( getattr( input_data, "orbit_type", "quasi-circular" ) == "eccentric" ):
 
-    ## 运行 PNOrbit 来生成更精确的轨道参数 | Run PNOrbit to generate more accurate orbit parameters
-    
-    print()
-    ## print( " 准备启动 AMSS-NCKU PNOrbit 程序 ，按回车继续！！！ " ) | Ready to start the AMSS-NCKU PNOrbit program, press Enter to continue !!!
-    ## inputvalue = input()                    
-    print()
-    
-    ## 先切换到目标文件夹 | Switch to the target folder first
-    os.chdir(output_directory)
+        ## 偏心分支：生成、运行并解析 PNOrbitEcc | Eccentric branch: generate, run, and parse PNOrbitEcc
 
-    ## 运行 PNOrbit 程序 | Run the PNOrbit program
-    makefile_and_run.run_PNOrbit( input_language )
-    
-    ###########################
-    
-    ## 改变当前工作目录到上两级目录 | Change the current working directory up two levels
-    os.chdir('..')
-    os.chdir('..')
-    
-    ###########################
+        import generate_PNOrbit_input
 
-    ## 根据 PNOrbit 的运行结果更新 puncture data（解析 PNorbit.dat 并更新位置、动量、间距） | Update the puncture data according to the PNOrbit results (parse PNorbit.dat and update the positions, momenta, and separation)
-    ## import puncture_initialize
-    
-    puncture_data_new = puncture_initialize.update_puncture_data_by_PNOrbit( input_language, puncture_data )
+        generate_PNOrbit_input.generate_AMSSNCKU_PNOrbitEcc_input( input_language, puncture_data )
+
+        AMSS_NCKU_PNOrbitEcc_inputfile      = 'AMSS-NCKU-PNOrbitEcc.input'
+        AMSS_NCKU_PNOrbitEcc_inputfile_path = os.path.join( File_directory, AMSS_NCKU_PNOrbitEcc_inputfile )
+
+        ## PNOrbitEcc 程序读取当前目录下的 PN_Orbit_ecc.par | The PNOrbitEcc program reads PN_Orbit_ecc.par in the current directory
+        shutil.copy2( AMSS_NCKU_PNOrbitEcc_inputfile_path, os.path.join(output_directory, 'PN_Orbit_ecc.par') )
+
+        print()
+        print( " 准备启动 AMSS-NCKU PNOrbitEcc（偏心版）程序 ，按回车继续！！！ " )
+        inputvalue = input()
+        print()
+
+        os.chdir(output_directory)
+
+        makefile_and_run.run_PNOrbitEcc( input_language )
+
+        os.chdir('..')
+        os.chdir('..')
+
+        ## 用演化结束时刻的转折点终态更新 puncture data | Update the puncture data with the final turning-point state
+        puncture_data_new = puncture_initialize.update_puncture_data_by_PNOrbitEcc( input_language, puncture_data )
+
+    else:
+
+        ## 屏幕输出生成 PNOrbit 输入文件 | Print to the screen that the PNOrbit input file is being generated
+        print_information.print_generate_PNOrbit_input( input_language )
+
+        import generate_PNOrbit_input
+
+        ## 生成 PNOrbit 的输入文件 | Generate the input file of PNOrbit
+        generate_PNOrbit_input.generate_AMSSNCKU_PNOrbit_input( input_language, puncture_data )
+        print_information.print_finish_PNOrbit_input( input_language )   ## 屏幕输出 PNOrbit 的输入文件已完成 | Print to the screen that the PNOrbit input file has been completed
+
+        ## 生成的 PNOrbit 输入文件名 | The generated PNOrbit input file name
+        AMSS_NCKU_PNOrbit_inputfile      = 'AMSS-NCKU-PNOrbit.input'
+        AMSS_NCKU_PNOrbit_inputfile_path = os.path.join( File_directory, AMSS_NCKU_PNOrbit_inputfile )
+
+        ## 复制并重命名文件（PNOrbit 程序读取当前目录下的 PN_Orbit.par） | Copy and rename the file (the PNOrbit program reads PN_Orbit.par in the current directory)
+        shutil.copy2( AMSS_NCKU_PNOrbit_inputfile_path, os.path.join(output_directory, 'PN_Orbit.par') )
+
+        ###########################
+
+        ## 运行 PNOrbit 来生成更精确的轨道参数 | Run PNOrbit to generate more accurate orbit parameters
+
+        print()
+        print( " 准备启动 AMSS-NCKU PNOrbit 程序 ，按回车继续！！！ " )
+        inputvalue = input()
+        print()
+
+        ## 先切换到目标文件夹 | Switch to the target folder first
+        os.chdir(output_directory)
+
+        ## 运行 PNOrbit 程序 | Run the PNOrbit program
+        makefile_and_run.run_PNOrbit( input_language )
+
+        ###########################
+
+        ## 改变当前工作目录到上两级目录 | Change the current working directory up two levels
+        os.chdir('..')
+        os.chdir('..')
+
+        ###########################
+
+        ## 根据 PNOrbit 的运行结果更新 puncture data（解析 PNorbit.dat 并更新位置、动量、间距） | Update the puncture data according to the PNOrbit results (parse PNorbit.dat and update the positions, momenta, and separation)
+        puncture_data_new = puncture_initialize.update_puncture_data_by_PNOrbit( input_language, puncture_data )
 
 else:
 
@@ -348,59 +310,30 @@ else:
     
 ##################################################################
 
-## 如果初值方法选为 TwoPuncture，生成 TwoPuncture 的输入文件 | If the initial-data method is chosen as TwoPuncture, generate the TwoPuncture input file
+## 如果给定的是 ADM 质量且请求反解，先反解出裸质量（按初值方法选择迭代或解析公式）
+## if ADM masses are given and the inversion is requested, solve for the bare masses first
+## （bare_mass_solver.py 对应 Olliptic-NPuncture，bare_mass_solver_analytical.py 对应 Lousto/Cao）
+## (bare_mass_solver.py for Olliptic-NPuncture, bare_mass_solver_analytical.py for Lousto/Cao)
+
+puncture_data_new = main_program_function.solve_bare_masses_if_requested(
+    input_language, puncture_data_new, setup_data, output_directory )
+
+##################################################################
+
+## 如果初值方法选为 TwoPuncture，生成 TwoPuncture 的输入文件并运行 TwoPuncture | If the initial-data method is chosen as TwoPuncture, generate the TwoPuncture input file and run TwoPuncture
 
 if ( input_data.Initial_Data_Method == "Ansorg-TwoPuncture" ):
-    
-    ## 屏幕输出生成 TwoPuncture 输入文件 | Print to the screen that the TwoPuncture input file is being generated
-    print_information.print_generate_TwoPunture_input( input_language )
-    
-    import generate_TwoPuncture_input
-    
-    ## 根据双星模型设定 TwoPuncture 需要的数据 | Set the data needed by TwoPuncture according to the binary model
-    ## 新版已放入 puncture_initilize 中 | In the new version this has been moved into puncture_initilize
-    ## puncture_data_new = generate_TwoPuncture_input.generate_puncture_input_data( input_language )
-    
-    ## 生成 TwoPuncture 的输入文件 | Generate the input file of TwoPuncture
-    generate_TwoPuncture_input.generate_AMSSNCKU_TwoPuncture_input( input_language, puncture_data_new )
-    print_information.print_finish_TwoPunture_input( input_language )   ## 屏幕输出 TwoPuncture 的输入文件已完成 | Print to the screen that the TwoPuncture input file has been completed
-    
-    ## 生成的 AMSS-NCKU 输入文件名 | The generated AMSS-NCKU input file name
-    AMSS_NCKU_TwoPuncture_inputfile      = 'AMSS-NCKU-TwoPuncture.input'
-    AMSS_NCKU_TwoPuncture_inputfile_path = os.path.join( File_directory, AMSS_NCKU_TwoPuncture_inputfile )
- 
-    ## 复制并重命名文件 | Copy and rename the file
-    shutil.copy2( AMSS_NCKU_TwoPuncture_inputfile_path, os.path.join(output_directory, 'TwoPunctureinput.par') )
-    
-    ###########################
+    main_program_function.run_Ansorg_TwoPuncture( input_language, puncture_data_new, File_directory, output_directory )
 
-    ## 运行 TwoPuncture 来生成初值文件 | Run TwoPuncture to generate the initial-data file
-    
-    print()
-    ## print( " 准备启动 AMSS-NCKU TwoPuncture 程序 ，按回车继续！！！ " ) | Ready to start the AMSS-NCKU TwoPuncture program, press Enter to continue !!!
-    ## inputvalue = input()                    
-    print()
-    
-    ## 先切换到目标文件夹 | Switch to the target folder first
-    os.chdir(output_directory)
-
-    ## 运行 TwoPuncture 程序 | Run the TwoPuncture program
-    makefile_and_run.run_TwoPunctureABE( input_language )
-    
-    ###########################
-    
-    ## 改变当前工作目录到上两级目录 | Change the current working directory up two levels
-    os.chdir('..')
-    os.chdir('..')
-    
 ##################################################################
-    
+
 ## 根据 TwoPuncture 的运行结果来更新 puncture data | Update the puncture data according to the TwoPuncture results
 
 import renew_puncture_parameter
     
 renew_puncture_parameter.append_AMSSNCKU_BSSN_input( puncture_data_new, File_directory, output_directory )
 
+##################################################################
 
 ## 生成的 AMSS-NCKU 输入文件名 | The generated AMSS-NCKU input file name
 AMSS_NCKU_inputfile      = 'AMSS-NCKU.input'
@@ -411,7 +344,15 @@ shutil.copy2( AMSS_NCKU_inputfile_path, os.path.join(output_directory, 'input.pa
 
 ## 屏幕输出成功拷贝参数文件 | Print to the screen that the parameter file has been copied successfully
 print_information.copy_input_parfile( input_language )
-    
+
+##################################################################
+
+## 如果初值方法选为 Olliptic 初值，生成 Olliptic 的输入文件并完成两遍式初值流程 | If the initial-data method is chosen as Olliptic initial data, generate the Olliptic input file and run Olliptic
+## 注意：这一步要位置不能方在前面，因为要确保 Olliptic 从 ABE 的多重网格一致，因此运行 ABE -> 运行 Olliptic -> 运行 ABE (Olliptic 要从 ABE 网格点中读入相应格点信息)
+
+if ( input_data.Initial_Data_Method == "Olliptic-NPuncture" ):
+    main_program_function.run_Olliptic_initial_data( input_language, puncture_data_new, setup_data, File_directory, output_directory, binary_results_directory )
+
 
 ##################################################################
 
@@ -469,8 +410,10 @@ elif (input_data.Equation_Class == "BSSN-EScalar"):
 ##  对 AMSS-NCKU 程序运行结果进行画图 | Plot the running results of the AMSS-NCKU program
 
 import plot_xiaoqu
+import generate_trajectory_gif_xiaoqu
 import generate_video_xiaoqu
 import plot_GW_strain_amplitude_xiaoqu
+import plot_GW_observed_xiaoqu
 
 ## 屏幕输出开始画图 | Print to the screen that plotting is starting
 print_information.print_begin_plot( input_language )
@@ -479,6 +422,10 @@ print_information.print_begin_plot( input_language )
 plot_xiaoqu.generate_puncture_orbit_plot(   input_language, binary_results_directory, figure_directory )
 plot_xiaoqu.generate_puncture_orbit_plot3D( input_language, binary_results_directory, figure_directory )
 
+## 制作黑洞轨迹的 GIF 动图 | Make the GIF animations of the black-hole trajectory
+generate_trajectory_gif_xiaoqu.generate_puncture_orbit_gif_2d( input_language, binary_results_directory, figure_directory )
+generate_trajectory_gif_xiaoqu.generate_puncture_orbit_gif_3d( input_language, binary_results_directory, figure_directory )
+
 ## 画出黑洞间距随时间的变化图 | Plot the black-hole separation versus time
 plot_xiaoqu.generate_puncture_distence_plot( input_language, binary_results_directory, figure_directory )
 
@@ -486,6 +433,7 @@ plot_xiaoqu.generate_puncture_distence_plot( input_language, binary_results_dire
 for i in range(input_data.Detector_Number):
     plot_xiaoqu.generate_gravitational_wave_psi4_plot( input_language,binary_results_directory, figure_directory, i )
     plot_GW_strain_amplitude_xiaoqu.generate_gravitational_wave_amplitude_plot( input_language, binary_results_directory, figure_directory, i )
+    plot_GW_observed_xiaoqu.generate_gravitational_wave_observed_plot( input_language, binary_results_directory, figure_directory, i )
 
 ## 画出时空 ADM 质量的变化图 | Plot the ADM mass of spacetime versus time
 for i in range(input_data.Detector_Number):

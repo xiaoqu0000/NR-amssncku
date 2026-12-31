@@ -335,7 +335,79 @@ def print_no_TwoPunture_error( input_language ):
     inputvalue = input()
 
     return
-    
+
+##################################################################
+
+
+
+##################################################################
+
+## 该函数用于输出生成 Olliptic 输入文件的消息 | This function prints the message for generating the Olliptic input file
+
+def print_generate_Olliptic_input( input_language ):
+
+    if ( input_language == "Chinese" ):
+        print(                                                    )
+        print( " 初始值类型选取为  Olliptic-NPuncture"                   )
+        print(                                                    )
+        print( " 正在生成 AMSS-NCKU 可执行文件 Olliptic 的输入文件 "  )
+        print(                                                    )
+    elif ( input_language == "English" ):
+        print(                                                                                       )
+        print( " Initial data is chosen as Olliptic-NPuncture"                                             )
+        print(                                                                                       )
+        print( " Automatically generating the input parfile for AMSS-NCKU executable file Olliptic " )
+        print(                                                                                       )
+
+    return
+
+##################################################################
+
+
+
+##################################################################
+
+## 该函数用于输出完成 Olliptic 输入文件的消息 | This function prints the message for finishing the Olliptic input file
+
+def print_finish_Olliptic_input( input_language ):
+
+    if ( input_language == "Chinese" ):
+        print(                                                )
+        print( " 完成 AMSS-NCKU 可执行文件 Olliptic 的输入文件 " )
+        print(                                                )
+    elif ( input_language == "English" ):
+        print(                                                                                )
+        print( " The input parfile for AMSS-NCKU executable file Olliptic is generated. "     )
+        print(                                                                                )
+
+    return
+
+##################################################################
+
+
+
+##################################################################
+
+## 该函数用于输出 Olliptic 不存在时的报错信息 | This function prints the error message when Olliptic does not exist
+
+def print_no_Olliptic_error( input_language ):
+
+    if ( input_language == "Chinese" ):
+        print(                                                                      )
+        print( " 缺少 AMSS-NCKU 可执行文件 Olliptic "                                 )
+        print( "请将 AMSS_NCKU_source 中的 Olliptic 编译，编译完成后按回车继续！！！ "   )
+        print(                                                                      )
+    elif ( input_language == "English" ):
+        print(                                                                                                   )
+        print( " Lack of AMSS-NCKU executable file Olliptic, please recompile the Olliptic in dictionary "         )
+        print( " AMSS_NCKU_source manually!!!  "                                                                 )
+        print( " When recompile is finished, Press Enter to continue!!! "                                        )
+        print(                                                                                                   )
+    ## 设定一个输入（回车），以便程序下一步运行 | Set up an input (pressing Enter) so that the program proceeds to the next step
+    inputvalue = input()
+
+    return
+
 ##################################################################
 
 

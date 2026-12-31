@@ -24,10 +24,27 @@ filein     = -I. -IAHF -IAHF_GPU -I/usr/include
 HWLOC_CFLAGS  := $(shell pkg-config --cflags hwloc 2>/dev/null)
 filein_CXX += $(HWLOC_CFLAGS)
 
+# HDF5(write_hdf5.C 的 hdf5-format 输出)：优先串行版,缺串行版时用 openmpi 版
+# (其头文件需 mpi.h,mpicxx 已提供;链接须显式加其库目录)。可用 HDF5_INC/HDF5_LIB 覆盖。
+ifneq ($(wildcard /usr/include/hdf5/serial/hdf5.h),)
+  HDF5_INC ?= -I/usr/include/hdf5/serial
+  HDF5_LIB ?= -lhdf5_serial
+else ifneq ($(wildcard /usr/include/hdf5/openmpi/hdf5.h),)
+  HDF5_OMPI_LIBDIR := $(dir $(firstword $(wildcard /usr/lib/*/hdf5/openmpi/libhdf5.so /usr/lib/*/hdf5/openmpi/libhdf5.a)))
+  HDF5_INC ?= -I/usr/include/hdf5/openmpi
+  HDF5_LIB ?= $(if $(HDF5_OMPI_LIBDIR),-L$(HDF5_OMPI_LIBDIR)) -lhdf5
+else
+  HDF5_INC ?=
+  HDF5_LIB ?= -lhdf5
+endif
+filein_CXX += $(HDF5_INC)
+
 # --- 3. CUDA (only used when building ABEGPU) ---
+# 候选：CUDA_HOME/CUDA_PATH -> /usr/local/cuda -> /usr/local/cuda-*（动态通配，新->旧，可识别 13.2+）-> 12.x 硬编码兜底 -> PATH
+CUDA_VERSIONED_DIRS := $(patsubst %/bin/nvcc,%,$(shell ls -d /usr/local/cuda-*/bin/nvcc 2>/dev/null | sort -Vr))
 CUDA_CANDIDATE_DIRS = $(CUDA_HOME) $(CUDA_PATH) /usr/local/cuda \
-                      /usr/local/cuda-13.1 /usr/local/cuda-13.0 /usr/local/cuda-12.9 \
-                      /usr/local/cuda-12.8 /usr/local/cuda-12.6 /usr/local/cuda-12.4 \
+                      $(CUDA_VERSIONED_DIRS) \
+                      /usr/local/cuda-12.9 /usr/local/cuda-12.8 /usr/local/cuda-12.6 /usr/local/cuda-12.4 \
                       $(patsubst %/bin/nvcc,%,$(shell which nvcc 2>/dev/null))
 CUDA_DIR ?= $(firstword $(foreach dir,$(CUDA_CANDIDATE_DIRS),$(if $(wildcard $(dir)/bin/nvcc),$(dir),)))
 # ============================================================================
@@ -58,7 +75,7 @@ CUDA_LDFLAGS = $(if $(wildcard $(CUDA_DIR)/lib64/libcudart.so*),-L$(CUDA_DIR)/li
 # hwloc / numa are optional — only added when pkg-config finds them.
 HWLOC_LIBS    := $(shell pkg-config --libs   hwloc 2>/dev/null)
 NUMA_LIBS     := $(shell pkg-config --libs   numa  2>/dev/null)
-LDLIBS    = -lm -lgfortran -lquadmath $(HWLOC_LIBS) $(NUMA_LIBS) $(CUDA_LDFLAGS)
+LDLIBS    = -lm -lgfortran -lquadmath $(HWLOC_LIBS) $(NUMA_LIBS) $(CUDA_LDFLAGS) $(HDF5_LIB) -lz -ldl
 
 # --- 5. Compiler flags ---
 EXTRA_CXXFLAGS ?=

@@ -95,7 +95,7 @@ def append_AMSSNCKU_BSSN_input( puncture_data, File_directory, TwoPuncture_File_
     ## 输出 BSSN 的相关设定 | Output the relevant BSSN settings
     
     print(                                                                           file=file1 )
-    print( "BSSN::chitiny  = 1e-5",                                                  file=file1 ) 
+    print( "BSSN::chitiny = ",                          input_data.BSSN_chi_min,     file=file1 )
     print( "BSSN::time refinement start from level = ", input_data.refinement_level, file=file1 )
     print( "BSSN::BH_num   =  ",                        input_data.puncture_number,  file=file1 )
     

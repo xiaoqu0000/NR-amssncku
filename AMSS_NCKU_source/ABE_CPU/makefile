@@ -23,7 +23,8 @@ C++FILES = ABE.o Ansorg.o Block.o misc.o monitor.o Parallel.o MPatch.o var.o\
 	   bssnEM_class.o cpbc_util.o z4c_rhs_point.o checkpoint.o\
            Parallel_bam.o scalar_class.o transpbh.o NullShellPatch2.o\
 	   NullShellPatch2_Evo.o writefile_f.o\
-	   worker_pool.o interp_shm.o
+	   worker_pool.o interp_shm.o\
+	   dump_3d.o write_vtk.o write_hdf5.o
 
 F90FILES = sft_trace_mod.o enforce_algebra.o fmisc.o fmisc_interp.o initial_puncture.o prolongrestrict.o\
 	   prolongrestrict_cell.o prolongrestrict_vertex.o\
@@ -48,6 +49,7 @@ AHF/initial_guess.o AHF/Newton.o AHF/Jacobian.o AHF/ilucg.o AHF/IntPnts0.o AHF/I
 TwoPunctureFILES = ./TwoPuncture_OMP/TwoPunctureABE.o ./TwoPuncture_OMP/TwoPunctures.o 
 
 PNOrbit_FILES = ./PN_Orbit/PN_orbit.o ./PN_Orbit/misc.o ./PN_Orbit/lagpolint.o
+PNOrbitEcc_FILES = ./PN_Orbit/PN_orbit_eccentric.o
 
 # file dependences
 $(C++FILES) $(F90FILES) $(AHFDOBJS): macrodef.fh
@@ -95,8 +97,11 @@ TwoPunctureABE: $(TwoPunctureFILES)
 PNOrbit: $(PNOrbit_FILES)
 	$(CLINKER) $(CXXAPPFLAGS) -o $@ $(PNOrbit_FILES) $(LDLIBS)
 
+PNOrbitEcc: $(PNOrbitEcc_FILES)
+	$(CLINKER) $(CXXAPPFLAGS) -o $@ $(PNOrbitEcc_FILES) $(LDLIBS)
+
 clean:
-	rm *.o ABE TwoPunctureABE PNOrbit make.log -f
+	rm *.o ABE TwoPunctureABE PNOrbit PNOrbitEcc make.log -f
 	rm ./AHF/*.o -f
 	rm ./PN_Orbit/*.o -f
 	rm ./TwoPuncture_OMP/*.o -f

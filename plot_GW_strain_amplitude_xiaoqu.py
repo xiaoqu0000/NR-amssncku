@@ -20,6 +20,70 @@ import AMSS_NCKU_Input as input_data
 
 ####################################################################################
 
+## 读取数据文件；只有一行数据时也保证返回二维数组
+## read a data file and always return a 2-D array, even for a single data row
+
+def _loadtxt( file_name ):
+
+    return numpy.atleast_2d( numpy.loadtxt( file_name ) )
+
+####################################################################################
+
+## 检查数据行数是否能被探测器数整除；最后一块不完整时给出明确警告，避免静默丢弃尾部
+## Check that the data rows form complete detector blocks; warn explicitly instead of silently dropping an incomplete tail
+
+detector_block_warnings = set()
+
+def detector_block_length( time, detector_number, file_name ):
+
+    if ( detector_number <= 0 ):
+        raise ValueError( " Detector_Number must be a positive integer. " )
+
+    total_rows = len(time)
+    length     = total_rows // detector_number
+    remainder  = total_rows % detector_number
+
+    if ( length == 0 ):
+        raise ValueError( f" {file_name} has only {total_rows} data rows, fewer than Detector_Number = {detector_number}; cannot split detector data. " )
+
+    if ( ( remainder != 0 ) and ( file_name not in detector_block_warnings ) ):
+        detector_block_warnings.add( file_name )
+        print()
+        print( f" 警告：{file_name} 有 {total_rows} 行数据，不能被 Detector_Number = {detector_number} 整除；" )
+        print( f"       最后 {remainder} 行不构成完整的探测器块，将被忽略；保留 {length} 个完整时刻（{length*detector_number} 行）。" )
+        print( f" Warning: {file_name} has {total_rows} rows, not a multiple of Detector_Number = {detector_number};" )
+        print( f"          the last {remainder} row(s) do not form a complete detector block and will be ignored;" )
+        print( f"          keeping {length} complete time samples ({length*detector_number} rows)." )
+        print()
+
+    return length
+
+####################################################################################
+
+## Automatically-BBH 的初始位置由 Distance 和质比在 puncture_initialize 中生成，
+## 不会写回 input_data.position_BH；这里按同一公式复现，避免频率估计误用手动占位值。
+## For Automatically-BBH the initial positions are generated from Distance and the mass
+## ratio in puncture_initialize and are not written back to input_data.position_BH;
+## reproduce the same formula here so the frequency estimate does not use the manual
+## placeholder positions.
+
+def effective_puncture_position():
+
+    position_BH = numpy.array( input_data.position_BH, dtype=float, copy=True )
+
+    if ( input_data.puncture_data_set == "Automatically-BBH" and input_data.puncture_number >= 2 ):
+
+        mass_ratio_Q = input_data.parameter_BH[0,0] / input_data.parameter_BH[1,0]
+
+        ## 与 puncture_initialize.generate_puncture_input_data 中的自动位置一致
+        ## Match the automatic positions in puncture_initialize.generate_puncture_input_data
+        position_BH[0] = [ 0.0,  input_data.Distance * 1.0          / ( 1.0 + mass_ratio_Q ), 0.0 ]
+        position_BH[1] = [ 0.0, -input_data.Distance * mass_ratio_Q / ( 1.0 + mass_ratio_Q ), 0.0 ]
+
+    return position_BH
+
+####################################################################################
+
 
 
 ####################################################################################
@@ -298,7 +362,7 @@ def generate_gravitational_wave_amplitude_plot( input_language, outdir, figure_o
 
     
     # 读取整个文件数据，假设数据是以空格分隔的浮点数 | Read the whole data file, assuming the data are floats separated by spaces
-    data = numpy.loadtxt(file0)
+    data = _loadtxt(file0)
     
     # 取出 phi4 文件中各列的数据 | Extract the data of each column from the phi4 file
     time                 = data[:,0]
@@ -317,8 +381,9 @@ def generate_gravitational_wave_amplitude_plot( input_language, outdir, figure_o
     # 这里 file0 只是个文件名，不涉及 file.open 操作 | Here file0 is just a file name, not involved in any file.open operation
     # file0.close()
     
-    # python 中除法会返回浮点数，因此这里设置为整除 | In python, division returns a float, so integer division is used here
-    length = len(time) // input_data.Detector_Number 
+    # 检查行数是否能被探测器数整除；最后一块不完整时显式警告并忽略尾部
+    # Check that the rows form complete detector blocks; warn explicitly and ignore an incomplete tail
+    length = detector_block_length( time, input_data.Detector_Number, file0 )
     
     time2                 = numpy.zeros( (input_data.Detector_Number, length) )
     psi4_l2m2m_real2      = numpy.zeros( (input_data.Detector_Number, length) )
@@ -429,7 +494,11 @@ def generate_gravitational_wave_amplitude_plot( input_language, outdir, figure_o
     ## 计算 puncture 间的相对距离并输出 | Compute and output the relative distances between the punctures
 
     puncture_distance = numpy.zeros( (input_data.puncture_number, input_data.puncture_number) )
-    puncture_position = input_data.position_BH
+
+    ## Automatically-BBH 时 input_data.position_BH 仍是手动占位值；用 Distance 生成实际位置
+    ## For Automatically-BBH, input_data.position_BH is still the manual placeholder;
+    ## generate the actual positions from Distance
+    puncture_position = effective_puncture_position()
 
     ## 计算任意两个 puncture 之间的相对距离 | Compute the relative distance between any two punctures
     for k1 in range(input_data.puncture_number):
@@ -603,19 +672,20 @@ def generate_gravitational_wave_amplitude_plot( input_language, outdir, figure_o
     time_grid_h_cross_l2m2_new = time_grid_h_cross_l2m2 - tortoise_R
 
     plt.figure( figsize=(8,8) )                                   ## 这里 figsize 可以设定图形的大小 | Here figsize sets the figure size
-    plt.title( f" Gravitational Wave h   Detector Distance = { Detector_Distance_R } ", fontsize=18 )   ## 这里 fontsize 可以设定文字大小 | Here fontsize sets the font size
+    plt.title( "Gravitational Wave Multipole Coefficients\n"
+               rf"$R = {Detector_Distance_R}\,M$", fontsize=16 )
     plt.plot( time_grid_h_plus_l2m0_new, GW_h_plus_l2m0,  \
-              color='red',    label="l=2 m=0 h+",                  linewidth=2 )
+              color='red',    label=r"$\ell=2,\ m=0$: $h_+$",                  linewidth=2 )
     plt.plot( time_grid_h_cross_l2m0_new, GW_h_cross_l2m0, \
-              color='orange', label="l=2 m=0 hx",  linestyle='--', linewidth=2 )
+              color='orange', label=r"$\ell=2,\ m=0$: $h_\times$",  linestyle='--', linewidth=2 )
     plt.plot( time_grid_h_plus_l2m1_new, GW_h_plus_l2m1,  \
-              color='green',  label="l=2 m=1 h+",                  linewidth=2 )
+              color='green',  label=r"$\ell=2,\ m=1$: $h_+$",                  linewidth=2 )
     plt.plot( time_grid_h_cross_l2m1_new, GW_h_cross_l2m1, \
-              color='cyan',   label="l=2 m=1 hx",  linestyle='--', linewidth=2 )
+              color='cyan',   label=r"$\ell=2,\ m=1$: $h_\times$",  linestyle='--', linewidth=2 )
     plt.plot( time_grid_h_plus_l2m2_new, GW_h_plus_l2m2,  \
-              color='black',  label="l=2 m=2 h+",                  linewidth=2 )
+              color='black',  label=r"$\ell=2,\ m=2$: $h_+$",                  linewidth=2 )
     plt.plot( time_grid_h_cross_l2m2_new, GW_h_cross_l2m2, \
-              color='gray',   label="l=2 m=2 hx",  linestyle='--', linewidth=2 )
+              color='gray',   label=r"$\ell=2,\ m=2$: $h_\times$",  linestyle='--', linewidth=2 )
     ## 修改前，已经废弃 | The previous version, deprecated
     '''
     if ( input_data.puncture_number > 2 ):
@@ -624,8 +694,8 @@ def generate_gravitational_wave_amplitude_plot( input_language, outdir, figure_o
         plt.xlabel( "T - R* [M]", fontsize=16     )
     '''
     ## 修改后，统一使用乌龟坐标 | After the modification, the tortoise coordinate is used uniformly
-    plt.xlabel( "T - R* [M]", fontsize=16         )
-    plt.ylabel( r"R*h",           fontsize=16     )
+    plt.xlabel( r"$t - R^*\ [M]$", fontsize=16         )
+    plt.ylabel( r"$R\,h$", fontsize=16     )
     plt.xlim( 0.0, max(time_grid_h_plus_l2m0_new) )
     plt.legend( loc='upper right'                 )
     plt.grid(   color='gray', linestyle='--', linewidth=0.5 )  # 显示网格线 | Show the grid lines
@@ -663,6 +733,29 @@ outdir = "./3BH"
 for i in range( input_data.Detector_Number ):
     generate_gravitational_wave_amplitude_plot(outdir, outdir, i)
 '''
+####################################################################################
+
+
+
+####################################################################################
+
+## 单独使用本文件时直接运行即可，数据与图片目录取自输入文件 AMSS_NCKU_Input.py
+## When using this file standalone, just run it; the data and figure directories are taken from the input file AMSS_NCKU_Input.py
+
+if ( __name__ == "__main__" ):
+
+    ## 数据目录为运行目录下的 AMSS_NCKU_output/binary_output | The data directory is AMSS_NCKU_output/binary_output under the running directory
+    outdir     = os.path.join( input_data.File_directory, "AMSS_NCKU_output", input_data.Output_directory )
+
+    ## 图片输出到运行目录下的 figure 文件夹 | The figures are saved into the folder "figure" under the running directory
+    figure_dir = os.path.join( input_data.File_directory, "figure" )
+
+    input_language = "Chinese"
+
+    ## 对每个探测器半径提取引力波振幅并画图 | Extract and plot the gravitational-wave amplitude for each detector radius
+    for i in range( input_data.Detector_Number ):
+        generate_gravitational_wave_amplitude_plot( input_language, outdir, figure_dir, i )
+
 ####################################################################################
 
 

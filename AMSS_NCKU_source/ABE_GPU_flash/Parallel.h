@@ -187,7 +187,8 @@ namespace Parallel
         MyList<Patch> *PatL, MyList<var> *VarList,
         int NN, double *d_XX[3], 
         double *d_Shellf,
-        int Symmetry
+        int Symmetry,
+        bool verbose = false
     );
     bool PatList_Interp_Points_GPU(
         cudaStream_t stream,
@@ -196,7 +197,8 @@ namespace Parallel
         double *d_Shellf,
         double *h_Shellf,
         int *h_PointWeight,
-        int Symmetry
+        int Symmetry,
+        bool verbose = false
     );
     void aligncheck(double *bbox0, double *bboxl, int lev, double *DH0, int *shape);
     bool point_locat_gsl(double *pox, MyList<Parallel::gridseg> *gsl);

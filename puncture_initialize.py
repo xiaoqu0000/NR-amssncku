@@ -54,7 +54,7 @@ def generate_puncture_input_data( input_language ):
         BBH_M2 = 1.0          / ( 1.0 + mass_ratio_Q )
 
         ## 导入双黑洞距离和偏心率 | Import the separation and eccentricity of the binary black holes
-        distance_d0    = input_data.Distance_final
+        distance_d0    = input_data.Distance
         ellipticity_e0 = input_data.e0
     
         ## 设置双黑洞的坐标 | Set the coordinates of the binary black holes
@@ -137,16 +137,39 @@ def generate_puncture_input_data( input_language ):
         ## 从参数文件导入动量 | Import the momenta from the parameter file
         ## momentum_BH  = input_data.momentum_BH
     
-        ## 从生成双星轨道动量的文件中计算轨道动量 | Compute the orbital momenta from the file that generates the binary-star orbital momenta
-        import BBH_orbit_parameter 
-
         momentum_BH = numpy.zeros( (input_data.puncture_number,3) )
 
         ## 根据后牛顿近似算出初始的轨道动量 | Compute the initial orbital momenta from the post-Newtonian approximation
-        momentum_BH[0], momentum_BH[1] = BBH_orbit_parameter.generate_BBH_orbit_parameters( input_language,               \
-                                                                                            BBH_M1,      BBH_M2,          \
-                                                                                            BBH_S1,      BBH_S2,          \
-                                                                                            distance_d0, ellipticity_e0 ) 
+        ## 由输入文件的 orbit_type 选择轨道类型（仅对 Automatically-BBH 生效）| The orbit type is selected by orbit_type in the input file (only used for Automatically-BBH)
+        ##   "quasi-circular"（默认）：准圆版本 BBH_orbit_parameter.py
+        ##   "eccentric"：偏心版本 BBH_Orbit_Parameter_eccentric.py
+        orbit_type = getattr( input_data, "orbit_type", "quasi-circular" )
+
+        if ( orbit_type == "eccentric" ):
+
+            import BBH_Orbit_Parameter_eccentric
+
+            momentum_BH[0], momentum_BH[1] = BBH_Orbit_Parameter_eccentric.generate_BBH_orbit_parameters_eccentric( input_language,               \
+                                                                                                 BBH_M1,      BBH_M2,          \
+                                                                                                 BBH_S1,      BBH_S2,          \
+                                                                                                 distance_d0, ellipticity_e0 )
+
+        elif ( orbit_type == "quasi-circular" ):
+
+            import BBH_orbit_parameter
+
+            momentum_BH[0], momentum_BH[1] = BBH_orbit_parameter.generate_BBH_orbit_parameters( input_language,               \
+                                                                                                BBH_M1,      BBH_M2,          \
+                                                                                                BBH_S1,      BBH_S2,          \
+                                                                                                distance_d0, ellipticity_e0 )
+
+        else:
+
+            if ( input_language == "Chinese" ):
+                print( " 错误：orbit_type 必须为 quasi-circular 或 eccentric，当前为 ", orbit_type )
+            elif ( input_language == "English" ):
+                print( " Error: orbit_type must be quasi-circular or eccentric, got ", orbit_type )
+            raise ValueError('orbit_type must be "quasi-circular" or "eccentric"')
         
         ## 如果 puncture 数目超过两个，剩下的按照 input 文件中的数据直接读取 | If the number of punctures exceeds two, the remaining ones are read directly from the data in the input file
         for i in range(input_data.puncture_number):
@@ -167,10 +190,29 @@ def generate_puncture_input_data( input_language ):
         momentum_BH  = input_data.momentum_BH
         
         ## 导入双黑洞距离和偏心率 | Import the separation and eccentricity of the binary black holes
-        distance_d0    = math.sqrt(   (position_BH[0,0]-position_BH[1,0])**2   \
+        ellipticity_e0 = input_data.e0
+        '''
+        distance_d0 = math.sqrt(  (position_BH[0,0]-position_BH[1,0])**2   \
                                     + (position_BH[0,1]-position_BH[1,1])**2   \
                                     + (position_BH[0,2]-position_BH[1,2])**2 )
-        ellipticity_e0 = input_data.e0
+        '''
+        ## 为了防止单个黑洞时出现 bug，做以下修改
+        if (input_data.puncture_number == 1):
+            distance_d0 = math.sqrt( position_BH[0,0]**2 + position_BH[0,1]**2 + position_BH[0,2]**2 )
+        elif (input_data.puncture_number > 1):
+            distance_d0 = math.sqrt(  (position_BH[0,0]-position_BH[1,0])**2   \
+                                    + (position_BH[0,1]-position_BH[1,1])**2   \
+                                    + (position_BH[0,2]-position_BH[1,2])**2 )
+        else:
+            if ( input_language == "Chinese" ):
+                print(                                          )
+                print( " Puncture 数目设定错误，请重新设置！！" )
+                print(                                          )
+            elif ( input_language == "English" ):
+                print(                                                                           )
+                print( " Puncture's number is not allowed !! Please reset puncture's number !! " )
+                print(                                                                           )
+
         
         ## 不再将双黑洞总质量进行归一化，直接读入参数文件中的值 | The total mass of the binary black holes is no longer normalized; the values in the parameter file are read in directly
         
@@ -190,10 +232,25 @@ def generate_puncture_input_data( input_language ):
             elif ( input_data.Symmetry == "no-symmetry" ):
                 angular_momentum_BH[i] = (parameter_BH[i,0]**2) * input_data.dimensionless_spin_BH[i]
 
-
-        BBH_M1 = dimensionless_mass_BH[0]
-        BBH_M2 = dimensionless_mass_BH[1]
+        ## 为了防止单个黑洞时出现 bug，做以下修改
+        ## BBH_M1 = dimensionless_mass_BH[0]
+        ## BBH_M2 = dimensionless_mass_BH[1]
                 
+        if (input_data.puncture_number == 1):
+            BBH_M1 = dimensionless_mass_BH[0]
+            BBH_M2 = 0.0
+        elif (input_data.puncture_number > 1):
+            BBH_M1 = dimensionless_mass_BH[0]
+            BBH_M2 = dimensionless_mass_BH[1]
+        else:
+            if ( input_language == "Chinese" ):
+                print(                                          )
+                print( " Puncture 数目设定错误，请重新设置！！" )
+                print(                                          )
+            elif ( input_language == "English" ):
+                print(                                                                           )
+                print( " Puncture's number is not allowed !! Please reset puncture's number !! " )
+                print(                                                                           )
                 
         ## 在以下的设定中，如果 Puncture 的数目为两个，则自动将总质量归一化为 M=1 | In the settings below, if the number of punctures is two, the total mass is automatically normalized to M=1
         
@@ -460,16 +517,16 @@ def print_puncture_information( input_language, puncture_data ):
         if ( input_language == "Chinese" ):
             print(                                                                                                         )
             print( " 以上 Puncture 的初始动量仅为估算，后续还会用 PNOrbit 后牛顿程序从更远的区域进行演化，更新 Puncture 的初始动量信息 " )
-            print( " 后续 PNOrbit 程序将从 Puncture 间距进行后牛顿演化 d(t0) = ", input_data.Distance_initial                   )
-            print( " 后续 PNOrbit 程序将后牛顿演化到间距 d(tf) = ",              input_data.Distance_final                     )
+            print( " 后续 PNOrbit 程序将从 Puncture 间距进行后牛顿演化 d(t0) = ", input_data.Distance_PN_initial                 )
+            print( " 后续 PNOrbit 程序将后牛顿演化到间距 d(tf) = ",              input_data.Distance_PN_final                   )
             print(                                                                                                         )
         elif ( input_language == "English" ):
-            print(                                                                                                                                          )
-            print( "The above initial momentum of the Puncture is only an estimate; "                                                                       )
-            print( "Later, the PNOrbit post-Newtonian code will evolve it from a larger separation and update the Puncture's initial momentum information." )
-            print( "The PNOrbit code will perform a post-Newtonian evolution starting from the Puncture separation d(t0) = ", input_data.Distance_initial   )
-            print( "The PNOrbit code will evolve post-Newtonianly until the separation d(tf) = ",                             input_data.Distance_final     )
-            print(                                                                                                                                          )
+            print(                                                                                                                                             )
+            print( "The above initial momentum of the Puncture is only an estimate; "                                                                          )
+            print( "Later, the PNOrbit post-Newtonian code will evolve it from a larger separation and update the Puncture's initial momentum information."    )
+            print( "The PNOrbit code will perform a post-Newtonian evolution starting from the Puncture separation d(t0) = ", input_data.Distance_PN_initial   )
+            print( "The PNOrbit code will evolve post-Newtonianly until the separation d(tf) = ",                             input_data.Distance_PN_final     )
+            print(                                                                                                                                             )
         
     ## 按回车继续 | Press Enter to continue
     ## inputvalue = input()           
@@ -543,3 +600,49 @@ def update_puncture_data_by_PNOrbit( input_language, puncture_data ):
 ##################################################################
     
     
+
+
+##################################################################
+
+## 用偏心版 PNOrbitEcc 演化结束时刻的转折点终态更新 puncture 数据
+## Update the puncture data with the final turning-point state of the eccentric PNOrbitEcc
+
+def update_puncture_data_by_PNOrbitEcc( input_language, puncture_data ):
+
+    import parse_PNOrbit_output
+
+    if ( input_language == "Chinese" ):
+        print(                                                )
+        print( " 正在解析 AMSS-NCKU 程序 PNOrbitEcc 的运行结果 "    )
+        print(                                                )
+    elif ( input_language == "English" ):
+        print(                                                                      )
+        print( " Parsing the running results of the AMSS-NCKU executable PNOrbitEcc " )
+        print(                                                                      )
+
+    output_directory   = os.path.join( input_data.File_directory, "AMSS_NCKU_output" )
+    PNOrbitEcc_final   = os.path.join( output_directory,          "PNorbitEcc_final.output" )
+
+    position_BH_final, momentum_BH_final, distance_d0 \
+        = parse_PNOrbit_output.parse_PNOrbitEcc_output( PNOrbitEcc_final, output_directory )
+
+    puncture_data.position_BH = position_BH_final
+    puncture_data.momentum_BH = momentum_BH_final
+    puncture_data.distance_d0 = distance_d0
+
+    if ( input_language == "Chinese" ):
+        print(                                                  )
+        print( " 已根据 PNOrbitEcc 演化结束时刻的转折点终态更新 Puncture 数据 " )
+        print( f" 间距 D = {distance_d0:.6f} "                          )
+        print( f" PX1 = {momentum_BH_final[0,0]:.6f}  PY1 = {momentum_BH_final[0,1]:.6f}" )
+        print( f" PX2 = {momentum_BH_final[1,0]:.6f}  PY2 = {momentum_BH_final[1,1]:.6f}" )
+        print(                                                  )
+    elif ( input_language == "English" ):
+        print(                                                                     )
+        print( " The puncture data has been updated by the PNOrbitEcc final state " )
+        print( f" separation D = {distance_d0:.6f} "                                 )
+        print( f" PX1 = {momentum_BH_final[0,0]:.6f}  PY1 = {momentum_BH_final[0,1]:.6f}" )
+        print( f" PX2 = {momentum_BH_final[1,0]:.6f}  PY2 = {momentum_BH_final[1,1]:.6f}" )
+        print(                                                                     )
+
+    return puncture_data

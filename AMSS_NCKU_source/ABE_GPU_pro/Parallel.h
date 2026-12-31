@@ -234,7 +234,8 @@ namespace Parallel
         MyList<Patch> *PatL, MyList<var> *VarList,
         int NN, double *d_XX[3],
         double *d_Shellf,
-        int Symmetry
+        int Symmetry,
+        bool verbose = false
     );
 #endif /* USE_GPU */
     void aligncheck(double *bbox0, double *bboxl, int lev, double *DH0, int *shape);

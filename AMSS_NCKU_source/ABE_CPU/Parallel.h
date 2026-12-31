@@ -150,7 +150,7 @@ namespace Parallel
                        MyList<var> *tmList, int Symmetry, bool BB, bool CC);
   bool PatList_Interp_Points(MyList<Patch> *PatL, MyList<var> *VarList,
                              int NN, double **XX,
-                             double *Shellf, int Symmetry);
+                             double *Shellf, int Symmetry, bool verbose = true);
   void aligncheck(double *bbox0, double *bboxl, int lev, double *DH0, int *shape);
   bool point_locat_gsl(double *pox, MyList<Parallel::gridseg> *gsl);
   void checkpatchlist(MyList<Patch> *PatL, bool buflog);
@@ -158,7 +158,7 @@ namespace Parallel
   double L2Norm(Patch *Pat, var *vf, MPI_Comm Comm_here);
   bool PatList_Interp_Points(MyList<Patch> *PatL, MyList<var> *VarList,
                              int NN, double **XX,
-                             double *Shellf, int Symmetry, MPI_Comm Comm_here);
+                             double *Shellf, int Symmetry, MPI_Comm Comm_here, bool verbose = true);
 #if (PSTR == 1 || PSTR == 2 || PSTR == 3)
   MyList<Block> *distribute(MyList<Patch> *PatchLIST, int cpusize, int ingfsi, int fngfsi,
                             bool periodic, int start_rank, int end_rank, int nodes = 0);

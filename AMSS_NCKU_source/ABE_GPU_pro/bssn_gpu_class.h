@@ -189,7 +189,7 @@ public:
        virtual void Setup_Initial_Data_Cao();
        virtual void Initialize();
        virtual void Read_Ansorg();
-       virtual void Read_Pablo() {};
+       virtual void Read_Pablo();
        virtual void Compute_Psi4(int lev);
        virtual void Step(int lev, int YN);
        virtual void Interp_Constraint(bool infg);

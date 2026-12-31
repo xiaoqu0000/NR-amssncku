@@ -1359,9 +1359,10 @@ bool Parallel::PatList_Interp_Points_GPU(
     MyList<Patch> *PatL, MyList<var> *VarList,
     int NN, double *d_XX[3], 
     double *d_Shellf,
-    int Symmetry
+    int Symmetry,
+    bool verbose
 ) {
-    return Parallel::PatList_Interp_Points_GPU(stream, PatL, VarList, NN, d_XX, d_Shellf, 0, 0, Symmetry);
+    return Parallel::PatList_Interp_Points_GPU(stream, PatL, VarList, NN, d_XX, d_Shellf, 0, 0, Symmetry, verbose);
 }
 
 bool Parallel::PatList_Interp_Points_GPU(
@@ -1371,7 +1372,8 @@ bool Parallel::PatList_Interp_Points_GPU(
     double *d_Shellf,
     double *h_Shellf,
     int *h_PointWeight,
-    int Symmetry
+    int Symmetry,
+    bool verbose
 ) {
     int myrank;
     int cpusize = 1;
@@ -1518,7 +1520,9 @@ bool Parallel::PatList_Interp_Points_GPU(
 
     bool success = (h_global_err_flag == 0);
 
-    if (!success) {
+    // The level walk-down in compute_Porg_rhs / AH_Interp_Points_GPU steps through levels that do
+    // not hold every point, so a partial miss is routine there: list the patches only on request.
+    if (!success && verbose) {
         checkpatchlist(PatL, false);
     }
 

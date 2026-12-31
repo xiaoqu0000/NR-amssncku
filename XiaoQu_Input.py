@@ -3,7 +3,7 @@
 ##
 ## 这个文件包含了数值相对论所需要的输入 | This file contains the inputs required for numerical relativity
 ## 小曲 | XiaoQu
-## 2024/03/19 --- 2026/09/25
+## 2024/03/19 --- 2026/10/24
 ##
 #################################################
 
@@ -23,8 +23,11 @@ OMP_processes    = 4                              ## 想要调用的线程数目
 cores_per_numa   = OMP_processes                  ## number of CPU cores per NUMA node (for processor binding)
 
 GPU_Calculation  = "no"                           ## 是否开启 GPU 计算，可选 yes 或 no   Use GPU or not 
-GPU_Code_Choice  = "pro"                          ## GPU 内层代码选择，可选 flash 和 pro | GPU inner code choice: choose flash or pro
+GPU_Code_Choice  = "flash"                          ## GPU 内层代码选择，可选 flash 和 pro | GPU inner code choice: choose flash or pro
                                                   ## prefer flash code because pro code may need a lot of memory
+                                                  
+Build_System     = "auto"                          ## 编译方式：可选 auto（默认，机器上有 cmake 就用 cmake，否则退回 makefile）、cmake、makefile
+                                                   ## Build system: "auto" (default: use cmake when available, fall back to makefile), "cmake", or "makefile"
 
 #################################################
 
@@ -43,9 +46,9 @@ Equation_Class           = "BSSN"                  ## Evolution Equation: choose
                                                    ## 这里选择 BSSN-EScalar，需要在后面设定 F(R) 理论的参数
                                                    ## If "BSSN-EScalar" is chosen, it is necessary to set other parameters below
 Initial_Data_Method      = "Ansorg-TwoPuncture"    ## 设置求解数值相对论初值的方法
-                                                   ## initial data method: choose "Ansorg-TwoPuncture", "Lousto-Analytical", "Cao-Analytical", "KerrSchild-Analytical"
-                                                   ## 注意：当前 BSSN-EM 的计算不支持用解析公式 Lousto-Analytical、Cao-Analytical、KerrSchild-Analytical | Note: the current BSSN-EM calculation does not support the analytical formulae Lousto-Analytical, Cao-Analytical, KerrSchild-Analytical
-                                                   ##       当前 BSSN-EScalar 的计算不支持用解析公式 Lousto-Analytical、Cao-Analytical、KerrSchild-Analytical | the current BSSN-EScalar calculation does not support the analytical formulae Lousto-Analytical, Cao-Analytical, KerrSchild-Analytical
+                                                   ## initial data method: choose "Ansorg-TwoPuncture", "Olliptic-NPuncture", "Lousto-Analytical", "Cao-Analytical"
+                                                   ## 注意：当前 BSSN-EM 的计算不支持用解析公式 Lousto-Analytical、Cao-Analytical | Note: the current BSSN-EM calculation does not support the analytical formulae Lousto-Analytical, Cao-Analytical
+                                                   ##      当前 BSSN-EScalar 的计算不支持用解析公式 Lousto-Analytical、Cao-Analytical | the current BSSN-EScalar calculation does not support the analytical formulae Lousto-Analytical, Cao-Analytical
 Time_Evolution_Method    = "runge-kutta-45"        ## 时间演化方法     time evolution method: choose "runge-kutta-45"
 Finite_Diffenence_Method = "6th-order"             ## 有限差分方法     finite-difference method: choose "2nd-order", "4th-order", "6th-order", "8th-order"
 
@@ -58,13 +61,13 @@ Finite_Diffenence_Method = "6th-order"             ## 有限差分方法     fin
 ## Setting the time evolutionary information
 
 Start_Evolution_Time     = 0.0                    ## 起始演化时间   start evolution time t0
-Final_Evolution_Time     = 1200.0                 ## 最终演化时间   final evolution time t1
+Final_Evolution_Time     = 2000.0                   ## 最终演化时间   final evolution time t1
 Check_Time               = 100.0
 Dump_Time                = 100.0                  ## 每隔一定时间间隔储存数据   time inteval dT for dumping binary data
 D2_Dump_Time             = 100.0                  ## dump the ascii data for 2d surface after dT'
 Analysis_Time            = 0.1                    ## dump the puncture position and GW psi4 after dT"
 Evolution_Step_Number    = 10000000               ## 最大迭代次数       stop the calculation after the maximal step number
-Courant_Factor           = 0.4                    ## Courant 因子（决定每一步时间演化的时间间隔）    Courant Factor
+Courant_Factor           = 0.5                    ## Courant 因子（决定每一步时间演化的时间间隔）    Courant Factor
 Dissipation              = 0.15                   ## 耗散因子                                                                                    Kreiss-Oliger Dissipation Strength
 
 #################################################
@@ -76,11 +79,11 @@ Dissipation              = 0.15                   ## 耗散因子               
 ## Setting the AMR grid structure
 
 basic_grid_set    = "Patch"                          ## 设定网格类型，可选 Patch 和 Shell-Patch     grid structure: choose "Patch" or "Shell-Patch"
-grid_center_set   = "Vertex"                           ## 网格中心设置，可选 Cell 和 Vertex           grid center: chose "Cell" or "Vertex"
+grid_center_set   = "Cell"                           ## 网格中心设置，可选 Cell 和 Vertex           grid center: chose "Cell" or "Vertex"
 
-grid_level        = 8                               ## 设置格点的总层数              total number of AMR grid levels
+grid_level        = 10                               ## 设置格点的总层数              total number of AMR grid levels
 static_grid_level = 5                                ## 设置静态格点的层数            number of AMR static grid levels
-moving_grid_level = grid_level - static_grid_level   ## 可移动格点的层数             number of AMR moving grid levels
+moving_grid_level = [5, 5]                           ## 可移动格点的层数             number of AMR moving grid levels
 
 analysis_level    = 0
 refinement_level  = 3                                ## 从该层开始进行时间细化        time refinement start from this grid level
@@ -94,7 +97,7 @@ largest_box_xyz_min = [-600.0, -600.0, -600.0]
 static_grid_number = 96                              ## 设置固定格点每一层每一维数的格点数目（这里对应的 x 轴格点数目，yz 轴格点自动调整）
                                                      ## grid points of each static AMR grid (in x direction)
                                                      ## (grid points in y and z directions are automatically adjusted)
-moving_grid_number = 48                              ## 设置可移动格点每一层每一维数的格点数目               grid points of each moving AMR grid
+moving_grid_number = [48, 48]                        ## 设置可移动格点每一层每一维数的格点数目               grid points of each moving AMR grid
 shell_grid_number  = [32, 32, 100]                   ## 设置最外层球状网格（shell patch）的格点数目     grid points of Shell-Patch grid
                                                      ## 以 phi、theta、r 的顺序给定                                        in (phi, theta, r) direction
 devide_factor      = 2.0                             ## 设置相邻两层网格分辨率的比例（不要轻易改变）
@@ -132,10 +135,15 @@ puncture_data_set     = "Manually"                       ## 设置双星轨道�
 ## 设置每个黑洞的参数 (M Q* a*)  
 ## black hole parameter (M Q* a*)
 ## 质量  无量纲电荷  无量纲自旋 | mass, dimensionless charge, dimensionless spin
-parameter_BH[0] = [ 1.0,  0.0,  0.0 ]   
-parameter_BH[1] = [ 1.0,  0.0,  0.0 ] 
+parameter_BH[0] = [ 0.5,  0.0,  0.0 ]   
+parameter_BH[1] = [ 0.5,  0.0,  0.0 ] 
 ## parameter_BH[2] = [ 0.5,  0.0,  0.0 ]   ## 多黑动手动添加 | add manually for multiple black holes
 ## 注意，如果求解数值相对论初值的方法选为 Ansorg-TwoPuncture ，第一个黑洞必须为质量较大的那个，且黑洞总质量会自动 rescale 为 M=1 （其它情况下必须手动 rescale） | Note: if the initial data method is Ansorg-TwoPuncture, the first black hole must be the more massive one, and the total mass of the black holes is automatically rescaled to M=1 (in other cases it must be rescaled manually)
+
+## 质量参数是裸质量还是 ADM 质量 | whether the mass parameters are bare or ADM masses
+Initial_Data_Mass_Type = "ADM"
+## 是否反解裸质量（仅对 ADM 有效） ## whether to invert the bare masses 
+Solve_Bare_Mass = "yes"
 
 ## 设置每个黑洞的无量纲自旋
 ## dimensionless spin in each direction
@@ -156,10 +164,15 @@ dimensionless_spin_BH[1] = [ 0.0,  0.0,  0.0 ]
 
 ## initial orbital distance and ellipticity for BBHs system
 ## ( needed for "Automatically-BBH" case , not affect the "Manually" case )
-Allow_PN_Evaluation = "yes"  ## 是否允许从更远的位置进行后牛顿演化，以提高计算精度 | whether to allow post-Newtonian evolution from a farther separation to improve computational accuracy
-Distance_initial = 100.0
-e0               = 0.0
-Distance_final   = 10.0
+orbit_type = "quasi-circular" ## 轨道类型  | orbit_type
+                              ## choose "quasi-circular" or "eccentric"
+e0       = 0.0
+Distance = 10.0 
+
+## 是否允许从更远的位置进行后牛顿演化，以提高计算精度 | whether to allow post-Newtonian evolution from a farther separation to improve computational accuracy 
+Allow_PN_Evaluation = "yes"   
+Distance_PN_initial = 60.0
+Distance_PN_final   = Distance
 
 ## 注意，如果设置双星初始轨道坐标的方式选为 Automatically-BBH，则程序自动调整将较大质量黑洞放在 y 轴正向，将较小质量黑洞放在 y 轴负向 | Note: if Automatically-BBH is chosen, the program automatically places the more massive black hole on the positive y-axis and the less massive one on the negative y-axis
 ##       如果设置双星初始轨道坐标的方式选为 Manually，且则需要手动调整到 y 轴方向 | if Manually is chosen, the positions must be adjusted manually to the y-axis direction 
@@ -173,14 +186,14 @@ Distance_final   = 10.0
 ## If puncture_data_set is chosen to be "Manually", it is necessary to set the position and momentum of each puncture manually
 
 ## 设置每个黑洞的初始位置     initial position for each puncture
-position_BH[0]  = [  0.0, -3.0, 0.0 ]  
-position_BH[1]  = [  0.0,  3.0, 0.0 ] 
+position_BH[0]  = [  0.0, +5.5, 0.0 ]  
+position_BH[1]  = [  0.0, -5.5, 0.0 ] 
 ## position_BH[2]  = [  0.0, 0.0, 0.0 ]  ## 多黑洞手动添加 | add manually for multiple black holes
 
 ## 设置每个黑洞的动量信息    initial mumentum for each puncture
 ## (needed for "Manually" case, does not affect the "Automatically-BBH" case)
-momentum_BH[0]  = [ 0.0,  0.0,   0.0 ]
-momentum_BH[1]  = [ 0.0,  0.0,   0.0 ]
+momentum_BH[0]  = [ +0.0901, +0.000704,   0.0 ]
+momentum_BH[1]  = [ -0.0901, -0.000704,   0.0 ]
 ## momentum_BH[2]  = [ 0.0,  0.0,  0.0 ]  ## 多黑洞手动添加 | add manually for multiple black holes
 
 
@@ -220,15 +233,21 @@ AHF_Dump_Time  = 20.0
 ## 设置二进制画图相关信息 | settings for binary data plotting
 
 plot_binary_data_set         = "xy-xz-yz-plot"             ## 选择 "xy-plot", "xz-plot", "yz-plot", "xy-xz-yz-plot" | choose one of "xy-plot", "xz-plot", "yz-plot", "xy-xz-yz-plot"
-## plot_binary_data_type        = "Linear"                 ## 对哈密顿约束，TrK这些数据画图选择 | plotting choice for data such as the Hamiltonian constraint and TrK
-                                                           ## 选择 "Linear", "Logarithmic" | choose "Linear" or "Logarithmic"
-                                                           ## 后续开发 | to be developed later
+plot_binary_data_type         = "Log"                       ## 对哈密顿约束、共形因子 phi、TrK、Lapse 的数据画图选择 | plotting choice for data such as the Hamiltonian constraint, conformal factor phi, TrK, and Lapse
+                                                           ## 选择 "Linear", "Logarithmic"（或 "Log"） | choose "Linear" or "Logarithmic" (or "Log")
 plot_binary_data_level       = "All-Level"                 ## 选择 "All-level", "Single-level" | choose "All-level" or "Single-level"
 plot_binary_data_levelnumber = static_grid_level-1         ## 选择对哪个层来进行画图 | choose which grid level to plot
+enable_pdf_for_binary_plot   = "no"                        ## 是否额外生成二进制数据的 pdf 图（二进制数据默认绘制 png 图）
 plot_binary_data_processes   = MPI_processes               ## 二进制数据并行画图使用的进程数目
                                                            ## number of processes used in parallel binary data plotting
                                                            ## 如果设为 0，则自动使用所有 CPU 核数
                                                            ## if set to 0, all CPU cores are used automatically
+                                                           
+## 设置其它画图信息  | other settings for plotting
+
+## 引力波观测方向（球坐标） | gravitational-wave observation direction (spherical coordinates)
+GW_Observation_Theta = 0.0
+GW_Observation_Phi   = 0.0
 
 #################################################
 
@@ -304,5 +323,6 @@ tetrad_type  = 2                   ## tetradtype 选取 | tetradtype choice
                                    ## 目前的版本建议选为 2 | For the current version, 2 is recommended
                                    ## prefer 2
                                    
+BSSN_chi_min = 1e-5
 #################################################
                                    

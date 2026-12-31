@@ -1734,7 +1734,8 @@ bool bssn_class::AH_Interp_Points_GPU(MyList<var> *VarList,
 			d_porg_shellf,
 			h_porg_shellf,
 			point_weight,
-			Symmetryi
+			Symmetryi,
+			false
 		);
 
 		int next_active_count = 0;

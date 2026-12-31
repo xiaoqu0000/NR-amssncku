@@ -206,3 +206,76 @@ def parse_PNOrbit_output( PNOrbit_data_file, Output_File_directory ):
     return position_BH_initial, momentum_BH_initial, position_BH_final, momentum_BH_final, distance_d0
 
 ##################################################################
+
+
+##################################################################
+
+## 该函数解析偏心版 PNOrbitEcc 的终态文件 PNorbitEcc_final.output
+## This function parses the final-state file PNorbitEcc_final.output of the eccentric PNOrbitEcc
+##
+## 终态为目标轨道的转折点（远心点或近心点，Pr = 0），由 (r, p_t) 构造双星
+## 位置与动量（大质量黑洞在 y 轴正向，P1 = [-|Pt|, 0, 0]，P2 镜像）
+## The final state is a turning point of the target orbit (apastron or
+## periastron, Pr = 0); the binary positions and momenta are constructed
+## from (r, p_t) (the more massive black hole on the positive y axis,
+## P1 = [-|Pt|, 0, 0], P2 mirrored)
+
+def parse_PNOrbitEcc_output( PNOrbitEcc_final_file, Output_File_directory ):
+
+    M1 = input_data.parameter_BH[0,0]
+    M2 = input_data.parameter_BH[1,0]
+    puncture_number = input_data.puncture_number
+
+    phase = None
+    r_final = None
+    p_t = None
+    a_final = None
+    e_final = None
+
+    with open( PNOrbitEcc_final_file ) as file0:
+        for line0 in file0:
+            if ( "=" not in line0 ):
+                continue
+            key0, val0 = line0.split("=", 1)
+            key0 = key0.strip()
+            if   ( key0 == "phase" ): phase    = val0.strip()
+            elif ( key0 == "r_ap"  ): r_final  = float(val0)
+            elif ( key0 == "r_per" ): r_final  = float(val0)
+            elif ( key0 == "p_t"   ): p_t      = float(val0)
+            elif ( key0 == "a"     ): a_final  = float(val0)
+            elif ( key0 == "e"     ): e_final  = float(val0)
+
+    if ( r_final is None or p_t is None ):
+        print( " Error: cannot read r / p_t from ", PNOrbitEcc_final_file )
+        raise RuntimeError("PNOrbitEcc final state file is incomplete")
+
+    D = r_final
+
+    M_total = M1 + M2
+    nu = M1 * M2 / ( M_total * M_total )
+    Pt = nu * p_t      ## 每孔物理切向动量 | per-hole physical tangential momentum
+
+    position_BH = numpy.zeros( (puncture_number, 3) )
+    if ( puncture_number >= 1 ):
+        position_BH[0] = [ 0.0,  D * M2 / M_total, 0.0 ]
+    if ( puncture_number >= 2 ):
+        position_BH[1] = [ 0.0, -D * M1 / M_total, 0.0 ]
+
+    momentum_BH = numpy.zeros( (puncture_number, 3) )
+    if ( puncture_number >= 1 ):
+        momentum_BH[0] = [ -abs(Pt), 0.0, 0.0 ]
+    if ( puncture_number >= 2 ):
+        momentum_BH[1] = [  abs(Pt), 0.0, 0.0 ]
+
+    file1 = open( os.path.join( Output_File_directory, "BBH_parameter_final_ecc.output" ), "w")
+    print( " PNOrbitEcc final state (evolved eccentric orbit)",            file=file1 )
+    print( " phase = ", phase, " ; separation D = ", D,                    file=file1 )
+    print( " semi-major axis a = ", a_final, " ; e = ", e_final,           file=file1 )
+    print( " per-hole tangential momentum Pt = nu*p_t = ", abs(Pt),        file=file1 )
+    print( " per-hole radial momentum Pr = 0 (turning point)",             file=file1 )
+    print( " P1 = ", momentum_BH[0], " P2 = ", momentum_BH[1],             file=file1 )
+    file1.close()
+
+    return position_BH, momentum_BH, D
+
+##################################################################

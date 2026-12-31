@@ -1,5 +1,6 @@
 
 #include "Parallel.h"
+#include "dump_3d.h"
 #include "fmisc.h"
 #include "prolongrestrict.h"
 #include "misc.h"
@@ -1357,14 +1358,12 @@ void Parallel::Dump_Data(Patch *PP, MyList<var> *DumpList, char *tag, double tim
         parameters::str_par.insert(map<string, string>::value_type("output dir", out_dir));
       }
 
-      char filename[100];
-      if (tag)
-        sprintf(filename, "%s/%s_Lev%02d-%02d_%s_%05d.bin", out_dir.c_str(), tag, PP->lev, grd, VP->name, ncount);
-      else
-        sprintf(filename, "%s/Lev%02d-%02d_%s_%05d.bin", out_dir.c_str(), PP->lev, grd, VP->name, ncount);
-
-      writefile(time, PP->shape[0], PP->shape[1], PP->shape[2], PP->bbox[0], PP->bbox[3], PP->bbox[1], PP->bbox[4],
-                PP->bbox[2], PP->bbox[5], filename, databuffer);
+      char grpname[32];
+      sprintf(grpname, "Lev%02d-%02d", PP->lev, grd);
+      dump_3d(out_dir.c_str(), tag, grpname, VP->name, ncount, time,
+              PP->shape[0], PP->shape[1], PP->shape[2],
+              PP->bbox[0], PP->bbox[3], PP->bbox[1], PP->bbox[4], PP->bbox[2], PP->bbox[5],
+              databuffer);
     }
     DumpList = DumpList->next;
   }
@@ -1785,14 +1784,15 @@ void Parallel::Dump_Data0(Patch *PP, MyList<var> *DumpList, char *tag, double ti
         parameters::str_par.insert(map<string, string>::value_type("output dir", out_dir));
       }
 
-      char filename[100];
-      if (tag)
-        sprintf(filename, "%s/%s_Lev%02d_%s_%05d.bin", out_dir.c_str(), tag, PP->lev, VP->name, ncount);
-      else
-        sprintf(filename, "%s/Lev%02d_%s_%05d.bin", out_dir.c_str(), PP->lev, VP->name, ncount);
-
-      writefile(time, tshape[0], tshape[1], tshape[2], tllb[0], tuub[0], tllb[1], tuub[2],
-                tllb[2], tuub[2], filename, databuffer);
+      char grpname[32];
+      sprintf(grpname, "Lev%02d", PP->lev);
+      /* 注意:此处 ymax 原来误传为 tuub[2],现传正确的 tuub[1]
+         note: ymax was historically passed as tuub[2]; the correct tuub[1]
+         is passed here */
+      dump_3d(out_dir.c_str(), tag, grpname, VP->name, ncount, time,
+              tshape[0], tshape[1], tshape[2],
+              tllb[0], tuub[0], tllb[1], tuub[1], tllb[2], tuub[2],
+              databuffer);
     }
     DumpList = DumpList->next;
   }
@@ -5746,7 +5746,7 @@ void Parallel::KillBlocks(MyList<Patch> *PatchLIST)
 }
 bool Parallel::PatList_Interp_Points(MyList<Patch> *PatL, MyList<var> *VarList,
                                      int NN, double **XX,
-                                     double *Shellf, int Symmetry)
+                                     double *Shellf, int Symmetry, bool verbose)
 {
   MyList<var> *varl;
   int num_var = 0;
@@ -5789,7 +5789,8 @@ bool Parallel::PatList_Interp_Points(MyList<Patch> *PatL, MyList<var> *VarList,
     }
     if (!PL)
     {
-      checkpatchlist(PatL, false);
+      if (verbose)
+        checkpatchlist(PatL, false);
       return false;
     }
   }
@@ -5801,7 +5802,7 @@ bool Parallel::PatList_Interp_Points(MyList<Patch> *PatL, MyList<var> *VarList,
 }
 bool Parallel::PatList_Interp_Points(MyList<Patch> *PatL, MyList<var> *VarList,
                                      int NN, double **XX,
-                                     double *Shellf, int Symmetry, MPI_Comm Comm_here)
+                                     double *Shellf, int Symmetry, MPI_Comm Comm_here, bool verbose)
 {
   MyList<var> *varl;
   int num_var = 0;
@@ -5844,7 +5845,8 @@ bool Parallel::PatList_Interp_Points(MyList<Patch> *PatL, MyList<var> *VarList,
     }
     if (!PL)
     {
-      checkpatchlist(PatL, false);
+      if (verbose)
+        checkpatchlist(PatL, false);
       return false;
     }
   }

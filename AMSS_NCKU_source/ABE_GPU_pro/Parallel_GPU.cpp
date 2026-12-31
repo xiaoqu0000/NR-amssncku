@@ -1161,7 +1161,8 @@ bool Parallel::PatList_Interp_Points_GPU(
     MyList<Patch> *PatL, MyList<var> *VarList,
     int NN, double *d_XX[3], 
     double *d_Shellf,
-    int Symmetry
+    int Symmetry,
+    bool verbose
 ) {
     int myrank;
     MPI_Comm_rank(MPI_COMM_WORLD, &myrank);
@@ -1357,7 +1358,9 @@ bool Parallel::PatList_Interp_Points_GPU(
         for (int k = 0; k < num_var; k++)
             h_packed[k + i * num_var] /= static_cast<double>(w);
     }
-    if (!success) checkpatchlist(PatL, false);
+    // compute_Porg_rhs walks down through levels that do not hold every black hole, so a miss is
+    // routine there: list the patches only on request.
+    if (!success && verbose) checkpatchlist(PatL, false);
 
     // H2D back to device on the same pool stream the caller passed in. Caller's
     // post-call read of d_Shellf is on memory_stream (sync_to_cpu default) and

@@ -26,6 +26,46 @@ import AMSS_NCKU_Input as input_data
 
 ####################################################################################
 
+## 读取数据文件；只有一行数据时也保证返回二维数组
+## read a data file and always return a 2-D array, even for a single data row
+
+def _loadtxt( file_name ):
+
+    return numpy.atleast_2d( numpy.loadtxt( file_name ) )
+
+####################################################################################
+
+## 检查数据行数是否能被探测器数整除；最后一块不完整时给出明确警告，避免静默丢弃尾部
+## Check that the data rows form complete detector blocks; warn explicitly instead of silently dropping an incomplete tail
+
+detector_block_warnings = set()
+
+def detector_block_length( time, detector_number, file_name ):
+
+    if ( detector_number <= 0 ):
+        raise ValueError( " Detector_Number must be a positive integer. " )
+
+    total_rows = len(time)
+    length     = total_rows // detector_number
+    remainder  = total_rows % detector_number
+
+    if ( length == 0 ):
+        raise ValueError( f" {file_name} has only {total_rows} data rows, fewer than Detector_Number = {detector_number}; cannot split detector data. " )
+
+    if ( ( remainder != 0 ) and ( file_name not in detector_block_warnings ) ):
+        detector_block_warnings.add( file_name )
+        print()
+        print( f" 警告：{file_name} 有 {total_rows} 行数据，不能被 Detector_Number = {detector_number} 整除；" )
+        print( f"       最后 {remainder} 行不构成完整的探测器块，将被忽略；保留 {length} 个完整时刻（{length*detector_number} 行）。" )
+        print( f" Warning: {file_name} has {total_rows} rows, not a multiple of Detector_Number = {detector_number};" )
+        print( f"          the last {remainder} row(s) do not form a complete detector block and will be ignored;" )
+        print( f"          keeping {length} complete time samples ({length*detector_number} rows)." )
+        print()
+
+    return length
+
+####################################################################################
+
 ## 该函数是在并行画图中被子进程调用的函数 | This function is the one called by child processes in parallel plotting
 ## 每个子进程负责一个二进制文件的画图任务 | Each child process handles the plotting task of one binary file
 
@@ -71,7 +111,7 @@ def _plot_binary_data_parallel( tasks ):
         print(                                                  )
 
     ## 利用进程池并行处理所有画图任务 | Process all plotting tasks in parallel with a process pool
-    with multiprocessing.Pool( processes=nproc ) as pool:
+    with multiprocessing.get_context("fork").Pool( processes=nproc ) as pool:
         for _ in pool.imap_unordered( _plot_binary_data_worker, tasks, chunksize=1 ):
             pass
 
@@ -95,20 +135,47 @@ def generate_binary_data_plot( input_language, binary_outdir, figure_outdir ):
 
     ###########################################
 
+    ## 根据输入文件的输出格式设定分派画图 | Dispatch the plotting according to the output-format setting in the input file
+    ## C-bin 图保持原有目录与流程;VTK/HDF5 图分别放在 "VTK plot"/"HDF5 plot" 子目录
+    ## C-bin figures keep the original layout and flow; VTK/HDF5 figures go
+    ## to the "VTK plot"/"HDF5 plot" subdirectories.
+    output_format = getattr( input_data, "output_binary_format", "C-bin-format" )
+
+    if ( output_format in ("vtk-format", "all-format") ):
+        import plot_vtk_xiaoqu
+        plot_vtk_xiaoqu.generate_vtk_data_plot( input_language, binary_outdir, os.path.join(figure_outdir, "VTK plot") )
+
+    if ( output_format in ("hdf5-format", "all-format") ):
+        import plot_hdf5_xiaoqu
+        plot_hdf5_xiaoqu.generate_hdf5_data_plot( input_language, binary_outdir, os.path.join(figure_outdir, "HDF5 plot") )
+
+    ## 未包含 C-bin 的格式直接返回,不再执行下面的 .bin 画图流程
+    ## formats without C-bin return here, skipping the .bin plotting flow below
+    if ( output_format not in ("C-bin-format", "all-format") ):
+        return
+
+    ###########################################
+
     ## 设定画图的文件夹目录 | Set the plotting folder directories
     
+    ## 每个 puncture 的移动层数（支持逐 puncture 设置；标量广播为等长列表） | per-puncture moving levels (a scalar input is broadcast to a list)
+    moving_grid_level_k = [ input_data.moving_grid_level  ]*input_data.puncture_number if isinstance( input_data.moving_grid_level,  int ) else list( input_data.moving_grid_level )
+    max_moving_level    = max( moving_grid_level_k )
+    ## 每个全局移动层上实际存在的 puncture 列表（某颗 puncture 层数少时，深层只有它自己） | punctures actually present at each global moving level
+    level_puncture_map  = [ [ k for k in range(input_data.puncture_number) if j < moving_grid_level_k[k] ] for j in range(max_moving_level) ]
+
     ## 利用 numpy 设置空数组，用于存放字符串 | Use numpy to create empty arrays for storing strings
     ## 设置 dtype='U200'，确保存放的是字符串，长度为 200（防止长度不够） | Set dtype='U200' to ensure strings of length 200 are stored (to avoid insufficient length)
     figure_outdir_static  = numpy.empty( input_data.static_grid_level, dtype='U200' )
-    figure_outdir_moving  = numpy.empty( input_data.moving_grid_level, dtype='U200' )
-    figure_outdir_moving2 = numpy.empty( (input_data.moving_grid_level, input_data.puncture_number), dtype='U200' )
-    
+    figure_outdir_moving  = numpy.empty( max_moving_level, dtype='U200' )
+    figure_outdir_moving2 = numpy.empty( (max_moving_level, input_data.puncture_number), dtype='U200' )
+
     ## 设置每层网格画图文件夹的目录 | Set the plotting folder directory of each grid level
     for i in range(input_data.static_grid_level):
         figure_outdir_static[i] = os.path.join( figure_outdir, "level" + str(i) )
-    for i in range(input_data.moving_grid_level):
+    for i in range(max_moving_level):
         j = i + input_data.static_grid_level
-        for k in range(input_data.puncture_number):
+        for k in level_puncture_map[i]:
             figure_outdir_moving[i] = os.path.join( figure_outdir, "level" + str(j) )
             figure_outdir_moving2[i,k] = os.path.join( figure_outdir_moving[i], "puncture" + str(k) )
 
@@ -137,8 +204,8 @@ def generate_binary_data_plot( input_language, binary_outdir, figure_outdir ):
     ## 生成用于存放字符串的空数组 | Generate empty arrays for storing strings
     file_list_static_grid = [ [] for _ in range(input_data.static_grid_level) ]
     ## empty_list = [[] for _ in range(m)]  # 创建5个空列表的列表 | Create a list of 5 empty lists
-    file_list_moving_grid = [] 
-    for i in range(input_data.moving_grid_level):
+    file_list_moving_grid = []
+    for i in range(max_moving_level):
         xx = [ [] for _ in range(input_data.puncture_number) ]
         file_list_moving_grid.append(xx)
     
@@ -175,11 +242,13 @@ def generate_binary_data_plot( input_language, binary_outdir, figure_outdir ):
                 file_list_static_grid[i].append(filename)    
                 print(filename)
 
-    for i in range(input_data.moving_grid_level):
-                
+    for i in range(max_moving_level):
+
         j = i + input_data.static_grid_level
 
-        for k in range(input_data.puncture_number):
+        ## 只遍历该层实际存在移动盒的 puncture；C 端输出文件名 LevXX-YY 中的 YY 是层内盒子序号 kp（紧凑编号），不是 puncture 序号
+        ## iterate only the punctures present at this level; in the C-side file names LevXX-YY, YY is the compact box index kp within the level, not the puncture index
+        for kp, k in enumerate(level_puncture_map[i]):
 
             if ( input_language == "Chinese" ):
                 print(                                                           )
@@ -192,8 +261,8 @@ def generate_binary_data_plot( input_language, binary_outdir, figure_outdir ):
 
             ## 筛选出该层移动网格对应的二进制数据文件 | Filter out the binary data files of this moving grid level
             for filename in sorted(file_list_all):
-                if filename.startswith( "Lev" + f"{j:02d}" + "-" + f"{k:02d}" ):
-                    file_list_moving_grid[i][k].append(filename)   
+                if filename.startswith( "Lev" + f"{j:02d}" + "-" + f"{kp:02d}" ):
+                    file_list_moving_grid[i][k].append(filename)
                     print(filename)
     
     ## 使用 glob 抓取文件的例子 | Example of grabbing files with glob
@@ -221,25 +290,25 @@ def generate_binary_data_plot( input_language, binary_outdir, figure_outdir ):
             ## 生成该层二进制数据画图的文件夹目录 | Create the plotting folder directory for this level's binary data
             os.mkdir( figure_outdir_static[i] )
             ## 生成该层二进制数据画图的各种子文件夹目录 | Create the various subfolder directories for this level's binary data plotting
-            plot_binary_data.generate_binary_data_plot_directionary( figure_outdir_static[i] )
+            plot_binary_data.generate_binary_data_plot_directory( figure_outdir_static[i] )
 
             ## 收集该网格层的所有二进制文件的画图任务 | Collect the plotting tasks of all binary files in this grid level
             for filename in file_list_static_grid[i]:     
                 tasks.append( ( input_language, filename, binary_outdir, figure_outdir_static[i] ) )
 
-        ## 对移动网格层的二进制数画图 | Plot the binary data of the moving grid levels
-        for i in range(input_data.moving_grid_level):
+        ## 对移动网格层的二进制数画图（只处理实际存在的 (层, puncture) 对） | Plot the binary data of the moving grid levels (only the (level, puncture) pairs that exist)
+        for i in range(max_moving_level):
 
             ## 生成该层二进制数据画图的文件夹目录 | Create the plotting folder directory for this level's binary data
             os.mkdir( figure_outdir_moving[i] )
-            
+
             j = i + input_data.static_grid_level
-            
-            for k in range(input_data.puncture_number):
+
+            for k in level_puncture_map[i]:
 
                 ## 生成该层二进制数据画图的各种子文件夹目录 | Create the various subfolder directories for this level's binary data plotting
                 os.mkdir( figure_outdir_moving2[i,k] )
-                plot_binary_data.generate_binary_data_plot_directionary( figure_outdir_moving2[i,k] )
+                plot_binary_data.generate_binary_data_plot_directory( figure_outdir_moving2[i,k] )
 
                 ## 收集该网格层的所有二进制文件的画图任务 | Collect the plotting tasks of all binary files in this grid level
                 for filename in file_list_moving_grid[i][k]:     
@@ -259,25 +328,25 @@ def generate_binary_data_plot( input_language, binary_outdir, figure_outdir ):
             ## 生成该层二进制数据画图的文件夹目录 | Create the plotting folder directory for this level's binary data
             os.mkdir( figure_outdir_static[i] )
             ## 生成该层二进制数据画图的各种子文件夹目录 | Create the various subfolder directories for this level's binary data plotting
-            plot_binary_data.generate_binary_data_plot_directionary( figure_outdir_static[i] )
+            plot_binary_data.generate_binary_data_plot_directory( figure_outdir_static[i] )
 
             ## 收集该网格层的所有二进制文件的画图任务 | Collect the plotting tasks of all binary files in this grid level
             for filename in file_list_static_grid[i]:     
                 tasks.append( ( input_language, filename, binary_outdir, figure_outdir_static[i] ) )
 
         ## 设定的网格层在移动网格层 | The specified grid level is among the moving grid levels
-        else:
-            
+        elif ( input_data.plot_binary_data_levelnumber < input_data.grid_level ):
+
             j = input_data.plot_binary_data_levelnumber - input_data.static_grid_level
 
             ## 生成该层二进制数据画图的文件夹目录 | Create the plotting folder directory for this level's binary data
             os.mkdir( figure_outdir_moving[j] )
-            
-            for k in range(input_data.puncture_number):
+
+            for k in level_puncture_map[j]:
 
                 ## 生成该层二进制数据画图的各种子文件夹目录 | Create the various subfolder directories for this level's binary data plotting
                 os.mkdir( figure_outdir_moving2[j,k] )
-                plot_binary_data.generate_binary_data_plot_directionary( figure_outdir_moving2[j,k] )
+                plot_binary_data.generate_binary_data_plot_directory( figure_outdir_moving2[j,k] )
 
                 ## 收集该网格层的所有二进制文件的画图任务 | Collect the plotting tasks of all binary files in this grid level
                 for filename in file_list_moving_grid[j][k]:     
@@ -327,7 +396,7 @@ def generate_puncture_orbit_plot( input_language, outdir, figure_outdir ):
         print( " Corresponding data file = ", file0 )
 
     # 读取整个文件数据，假设数据是以空格分隔的浮点数 | Read the whole file data, assuming the data are floats separated by spaces
-    data = numpy.loadtxt(file0)
+    data = _loadtxt(file0)
 
     # print(data[:,0])
     # print(data[:,2])
@@ -358,10 +427,10 @@ def generate_puncture_orbit_plot( input_language, outdir, figure_outdir ):
         BH_Xmax[i] = max( BH_x )
         BH_Ymin[i] = min( BH_y )
         BH_Ymax[i] = max( BH_y )
-        plt.plot( BH_x, BH_y, color=line_color[i], label="BH"+str(i+1), linewidth=2 )
+        plt.plot( BH_x, BH_y, color=line_color[i], label=f"Black Hole {i+1}", linewidth=2 )
             
-    plt.xlabel( "X [M]",          fontsize=16 )
-    plt.ylabel( "Y [M]",          fontsize=16 )
+    plt.xlabel( r"$x/M$",          fontsize=16 )
+    plt.ylabel( r"$y/M$",          fontsize=16 )
     plt.legend( loc='upper right'             )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
@@ -397,10 +466,10 @@ def generate_puncture_orbit_plot( input_language, outdir, figure_outdir ):
         BH_Xmax[i] = max( BH_x )
         BH_Zmin[i] = min( BH_z )
         BH_Zmax[i] = max( BH_z )
-        plt.plot( BH_x, BH_z, color=line_color[i], label="BH"+str(i+1), linewidth=2 )
+        plt.plot( BH_x, BH_z, color=line_color[i], label=f"Black Hole {i+1}", linewidth=2 )
             
-    plt.xlabel( "X [M]",          fontsize=16 )
-    plt.ylabel( "Z [M]",          fontsize=16 )
+    plt.xlabel( r"$x/M$",          fontsize=16 )
+    plt.ylabel( r"$z/M$",          fontsize=16 )
     plt.legend( loc='upper right'             )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
@@ -436,10 +505,10 @@ def generate_puncture_orbit_plot( input_language, outdir, figure_outdir ):
         BH_Ymax[i] = max( BH_y )
         BH_Zmin[i] = min( BH_z )
         BH_Zmax[i] = max( BH_z )
-        plt.plot( BH_y, BH_z, color=line_color[i], label="BH"+str(i+1), linewidth=2 )
+        plt.plot( BH_y, BH_z, color=line_color[i], label=f"Black Hole {i+1}", linewidth=2 )
             
-    plt.xlabel( "Y [M]",          fontsize=16 )
-    plt.ylabel( "Z [M]",          fontsize=16 )
+    plt.xlabel( r"$y/M$",          fontsize=16 )
+    plt.ylabel( r"$z/M$",          fontsize=16 )
     plt.legend( loc='upper right'             )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
@@ -475,10 +544,11 @@ def generate_puncture_orbit_plot( input_language, outdir, figure_outdir ):
     # 画出黑洞位移的轨迹图（X2-X1 Y2-Y1） | Plot the trajectory of the black hole displacements (X2-X1, Y2-Y1)
 
     plt.figure( figsize=(8,8)                                           )                          
-    plt.title(  " Black Hole Trajectory ",                  fontsize=18 )   
-    plt.plot(   (BH_x2-BH_x1), (BH_y2-BH_y1), color='blue', linewidth=2 )
-    plt.xlabel( " $X_{2}$ - $X_{1}$ [M] ",                  fontsize=16 )
-    plt.ylabel( " $Y_{2}$ - $Y_{1}$ [M] ",                  fontsize=16 )
+    plt.title(  r"Black Hole Relative Trajectory",          fontsize=18 )   
+    plt.plot(   (BH_x2-BH_x1), (BH_y2-BH_y1), color='blue', linewidth=2,
+                label="Black Hole 2 - Black Hole 1" )
+    plt.xlabel( r"$(x_2 - x_1)/M$",                        fontsize=16 )
+    plt.ylabel( r"$(y_2 - y_1)/M$",                        fontsize=16 )
     plt.legend( loc='upper right'                                       )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
@@ -503,10 +573,11 @@ def generate_puncture_orbit_plot( input_language, outdir, figure_outdir ):
     # 画出黑洞位移的轨迹图（X2-X1 Z2-Z1） | Plot the trajectory of the black hole displacements (X2-X1, Z2-Z1)
     
     plt.figure( figsize=(8,8)                                           )                          
-    plt.title(  " Black Hole Trajectory ",                  fontsize=18 )   
-    plt.plot(   (BH_x2-BH_x1), (BH_z2-BH_z1), color='blue', linewidth=2 )
-    plt.xlabel( " $X_{2}$ - $X_{1}$ [M] ",                  fontsize=16 )
-    plt.ylabel( " $Z_{2}$ - $Z_{1}$ [M] ",                  fontsize=16 )
+    plt.title(  r"Black Hole Relative Trajectory",          fontsize=18 )   
+    plt.plot(   (BH_x2-BH_x1), (BH_z2-BH_z1), color='blue', linewidth=2,
+                label="Black Hole 2 - Black Hole 1" )
+    plt.xlabel( r"$(x_2 - x_1)/M$",                        fontsize=16 )
+    plt.ylabel( r"$(z_2 - z_1)/M$",                        fontsize=16 )
     plt.legend( loc='upper right'                                       )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
@@ -531,10 +602,11 @@ def generate_puncture_orbit_plot( input_language, outdir, figure_outdir ):
     # 画出黑洞位移的轨迹图（Y2-Y1 Z2-Z1） | Plot the trajectory of the black hole displacements (Y2-Y1, Z2-Z1)
     
     plt.figure( figsize=(8,8)                                           )                          
-    plt.title(  " Black Hole Trajectory ",                  fontsize=18 )   
-    plt.plot(   (BH_y2-BH_y1), (BH_z2-BH_z1), color='blue', linewidth=2 )
-    plt.xlabel( " $Y_{2}$ - $Y_{1}$ [M] ",                  fontsize=16 )
-    plt.ylabel( " $Z_{2}$ - $Z_{1}$ [M] ",                  fontsize=16 )
+    plt.title(  r"Black Hole Relative Trajectory",          fontsize=18 )   
+    plt.plot(   (BH_y2-BH_y1), (BH_z2-BH_z1), color='blue', linewidth=2,
+                label="Black Hole 2 - Black Hole 1" )
+    plt.xlabel( r"$(y_2 - y_1)/M$",                        fontsize=16 )
+    plt.ylabel( r"$(z_2 - z_1)/M$",                        fontsize=16 )
     plt.legend( loc='upper right'                                       )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
@@ -599,7 +671,7 @@ def generate_puncture_distence_plot( input_language, outdir, figure_outdir ):
         print( " Corresponding data file = ", file0 )
 
     # 读取整个文件数据，假设数据是以空格分隔的浮点数 | Read the whole file data, assuming the data are floats separated by spaces
-    data = numpy.loadtxt(file0)
+    data = _loadtxt(file0)
     
     # --------------------------
     
@@ -611,7 +683,7 @@ def generate_puncture_distence_plot( input_language, outdir, figure_outdir ):
     
     # 创建一个新的图 | Create a new figure
     fig = plt.figure( figsize=(8,8) )
-    plt.title( " Black Hole Distance R ", fontsize=18 )   # 添加标题 | Add a title
+    plt.title( r"Black Hole Distance $R$ ", fontsize=18 )   # 添加标题 | Add a title
     
     BH_time = data[:, 0]
 
@@ -626,12 +698,12 @@ def generate_puncture_distence_plot( input_language, outdir, figure_outdir ):
         # 利用 numpy 直接平方和求出距离 R | Use numpy to compute the distance R directly from the sum of squares
         BH_Rmin[i] = min( BH_R )
         BH_Rmax[i] = max( BH_R )
-        plt.plot( BH_time, BH_R, color=line_color[i], label="BH"+str(i+1), linewidth=2 )
+        plt.plot( BH_time, BH_R, color=line_color[i], label=f"Black Hole {i+1}", linewidth=2 )
         
 
     # 设置坐标轴标签 | Set the coordinate axis labels
-    plt.xlabel( " $T$ [M] ",      fontsize=16 )
-    plt.ylabel( " $R$ [M] ",      fontsize=16 )
+    plt.xlabel( r"$t\ [M]$",      fontsize=16 )
+    plt.ylabel( r"$R\ [M]$",      fontsize=16 )
     plt.legend( loc='upper right'             )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
@@ -665,10 +737,11 @@ def generate_puncture_distence_plot( input_language, outdir, figure_outdir ):
     # 画出黑洞 1 和黑洞 2 的相对轨迹图 R12 | Plot the relative trajectory R12 of black hole 1 and black hole 2
 
     plt.figure( figsize=(8,8)                              )                          
-    plt.title(  " Black Hole Distance ",       fontsize=18 )   
-    plt.plot(   BH_time, BH_R12, color='blue', linewidth=2 )
-    plt.xlabel( " $T$ [M] ",                   fontsize=16 )
-    plt.ylabel( " $R_{12}$ [M] ",              fontsize=16 )
+    plt.title(  r"Black Hole Separation $R_{12}$",       fontsize=18 )   
+    plt.plot(   BH_time, BH_R12, color='blue', linewidth=2,
+                label="Black Hole 2 - Black Hole 1" )
+    plt.xlabel( r"$t\ [M]$",                   fontsize=16 )
+    plt.ylabel( r"$R_{12}\ [M]$",              fontsize=16 )
     plt.legend( loc='upper right'                          )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
@@ -724,7 +797,7 @@ def generate_puncture_orbit_plot3D( input_language, outdir, figure_outdir ):
         print( " Corresponding data file = ", file0 )
 
     # 读取整个文件数据，假设数据是以空格分隔的浮点数 | Read the whole file data, assuming the data are floats separated by spaces
-    data = numpy.loadtxt(file0)
+    data = _loadtxt(file0)
 
     # 初始化黑洞坐标的最大值和最小值 | Initialize the maxima and minima of the black hole coordinates
     BH_Xmin = numpy.zeros(input_data.puncture_number)
@@ -755,14 +828,14 @@ def generate_puncture_orbit_plot3D( input_language, outdir, figure_outdir ):
         BH_Ymax[i] = max( BH_y )
         BH_Zmin[i] = min( BH_z )
         BH_Zmax[i] = max( BH_z )
-        ax.plot( BH_x, BH_y, BH_z, color=line_color[i], label="BH"+str(i+1), linewidth=2 )
+        ax.plot( BH_x, BH_y, BH_z, color=line_color[i], label=f"Black Hole {i+1}", linewidth=2 )
         
 
     # 设置坐标轴标签 | Set the coordinate axis labels
-    ax.set_xlabel( "X [M]",          fontsize=16 )
-    ax.set_ylabel( "Y [M]",          fontsize=16 )
-    ax.set_zlabel( "Z [M]",          fontsize=16 )
-    plt.legend(    loc='upper right'             )
+    ax.set_xlabel( r"$x/M$",          fontsize=16 )
+    ax.set_ylabel( r"$y/M$",          fontsize=16 )
+    ax.set_zlabel( r"$z/M$",          fontsize=16 )
+    ax.legend(     loc='upper right'             )
 
     # 设置坐标轴的范围 | Set the range of the coordinate axes
     Xmin0 = min( BH_Xmin )
@@ -830,7 +903,7 @@ def generate_gravitational_wave_psi4_plot( input_language, outdir, figure_outdir
         print( " Begin the Weyl conformal Psi4 plot for detector number = ", detector_number_i )
     
     # 读取整个文件数据，假设数据是以空格分隔的浮点数 | Read the whole file data, assuming the data are floats separated by spaces
-    data = numpy.loadtxt(file0)
+    data = _loadtxt(file0)
     
     # 取出 phi4 文件中各列的数据 | Extract the data of each column from the phi4 file
     time                 = data[:,0]
@@ -849,8 +922,9 @@ def generate_gravitational_wave_psi4_plot( input_language, outdir, figure_outdir
     # 这里 file0 只是个文件名，不涉及 file.open 操作 | Here file0 is only a file name and involves no file.open operation
     # file0.close()
     
-    # python 中除法会返回浮点数，因此这里设置为整除 | Division in python returns a float, so integer division is used here
-    length = len(time) // input_data.Detector_Number 
+    # 检查行数是否能被探测器数整除；最后一块不完整时显式警告并忽略尾部
+    # Check that the rows form complete detector blocks; warn explicitly and ignore an incomplete tail
+    length = detector_block_length( time, input_data.Detector_Number, file0 )
     
     time2                 = numpy.zeros( (input_data.Detector_Number, length) )
     psi4_l2m2m_real2      = numpy.zeros( (input_data.Detector_Number, length) )
@@ -884,21 +958,21 @@ def generate_gravitational_wave_psi4_plot( input_language, outdir, figure_outdir
     Detector_Distance_R = input_data.Detector_Rmax - Detector_Interval * detector_number_i
     
     plt.figure( figsize=(8,8) )                                   ## 这里 figsize 可以设定图形的大小 | Here figsize sets the figure size
-    plt.title( f" Gravitational Wave $\Psi_{4}$   Detector Distance =  { Detector_Distance_R } ", fontsize=18 )   ## 这里 fontsize 可以设定文字大小 | Here fontsize sets the font size
+    plt.title( rf"Gravitational Wave $\Psi_4$   $R = {Detector_Distance_R}\,M$ ", fontsize=18 )   ## 这里 fontsize 可以设定文字大小 | Here fontsize sets the font size
     plt.plot( time2[detector_number_i], psi4_l2m0_real2[detector_number_i],      \
-              color='red',    label="l=2 m=0 real",                       linewidth=2 )
+              color='red',    label=r"$\ell=2,\ m=0$: $\mathrm{Re}\,\Psi_4$",                       linewidth=2 )
     plt.plot( time2[detector_number_i], psi4_l2m0_imaginary2[detector_number_i], \
-              color='orange', label="l=2 m=0 imaginary",  linestyle='--', linewidth=2 )
+              color='orange', label=r"$\ell=2,\ m=0$: $\mathrm{Im}\,\Psi_4$",  linestyle='--', linewidth=2 )
     plt.plot( time2[detector_number_i], psi4_l2m1_real2[detector_number_i],      \
-              color='green',  label="l=2 m=1 real",                       linewidth=2 )
+              color='green',  label=r"$\ell=2,\ m=1$: $\mathrm{Re}\,\Psi_4$",                       linewidth=2 )
     plt.plot( time2[detector_number_i], psi4_l2m1_imaginary2[detector_number_i], \
-              color='cyan',   label="l=2 m=1 imaginary",  linestyle='--', linewidth=2 )
+              color='cyan',   label=r"$\ell=2,\ m=1$: $\mathrm{Im}\,\Psi_4$",  linestyle='--', linewidth=2 )
     plt.plot( time2[detector_number_i], psi4_l2m2_real2[detector_number_i],      \
-              color='black',  label="l=2 m=2 real",                       linewidth=2 )
+              color='black',  label=r"$\ell=2,\ m=2$: $\mathrm{Re}\,\Psi_4$",                       linewidth=2 )
     plt.plot( time2[detector_number_i], psi4_l2m2_imaginary2[detector_number_i], \
-              color='gray',   label="l=2 m=2 imaginary",  linestyle='--', linewidth=2 )
-    plt.xlabel( "T [M]",          fontsize=16 )
-    plt.ylabel( r"$R*\Psi$",      fontsize=16 )
+              color='gray',   label=r"$\ell=2,\ m=2$: $\mathrm{Im}\,\Psi_4$",  linestyle='--', linewidth=2 )
+    plt.xlabel( r"$t\ [M]$",      fontsize=16 )
+    plt.ylabel( r"$R\,\Psi_4$",   fontsize=16 )
     plt.legend( loc='upper right'             )
     plt.grid(   color='gray', linestyle='--', linewidth=0.5 )  # 显示网格线 | Show grid lines
     plt.savefig( os.path.join(figure_outdir, "Gravitational_Psi4_Detector_" + str(detector_number_i) + ".pdf") )
@@ -959,7 +1033,7 @@ def generate_ADMmass_plot( input_language, outdir, figure_outdir, detector_numbe
 
 
     # 读取整个文件数据，假设数据是以空格分隔的浮点数 | Read the whole file data, assuming the data are floats separated by spaces
-    data = numpy.loadtxt(file0)
+    data = _loadtxt(file0)
     
     # 取出 AMD 动量文件中各列的数据 | Extract the data of each column from the AMD momentum file
     time     = data[:,0]
@@ -975,8 +1049,9 @@ def generate_ADMmass_plot( input_language, outdir, figure_outdir, detector_numbe
     # 这里 file0 只是个文件名，不涉及 file.open 操作 | Here file0 is only a file name and involves no file.open operation
     # file0.close()
     
-    # python 中除法会返回浮点数，因此这里设置为整除 | Division in python returns a float, so integer division is used here
-    length = len(time) // input_data.Detector_Number
+    # 检查行数是否能被探测器数整除；最后一块不完整时显式警告并忽略尾部
+    # Check that the rows form complete detector blocks; warn explicitly and ignore an incomplete tail
+    length = detector_block_length( time, input_data.Detector_Number, file0 )
     
     '''
     # 将数据拆分为各探测器半径对应的数据 | Split the data into the parts corresponding to each detector radius
@@ -1017,26 +1092,26 @@ def generate_ADMmass_plot( input_language, outdir, figure_outdir, detector_numbe
             
     # 画出当前 detector 半径的 AMD 动量 | Plot the AMD momentum at the current detector radius
     plt.figure( figsize=(8,8) )                  
-    plt.title(f" ADM Momentum    Detector Distence = {Detector_Distance_R}", fontsize=18 )   
-    plt.plot( time2[detector_number_i], ADM_mass2[detector_number_i], color='red',   label="ADM Mass", linewidth=2 )
-    plt.plot( time2[detector_number_i], ADM_Px2[detector_number_i],   color='green', label="ADM Px",   linewidth=2 )
-    plt.plot( time2[detector_number_i], ADM_Py2[detector_number_i],   color='cyan',  label="ADM Py",   linewidth=2 )
-    plt.plot( time2[detector_number_i], ADM_Pz2[detector_number_i],   color='blue',  label="ADM Pz",   linewidth=2 )
-    plt.xlabel( "T [M]",            fontsize=16 )
-    plt.ylabel( "ADM Momentum [M]", fontsize=16 )
+    plt.title(rf"ADM Mass and Momentum   $R = {Detector_Distance_R}\,M$", fontsize=18 )   
+    plt.plot( time2[detector_number_i], ADM_mass2[detector_number_i], color='red',   label=r"$M_{\mathrm{ADM}}$", linewidth=2 )
+    plt.plot( time2[detector_number_i], ADM_Px2[detector_number_i],   color='green', label=r"$P_x^{\mathrm{ADM}}$",   linewidth=2 )
+    plt.plot( time2[detector_number_i], ADM_Py2[detector_number_i],   color='cyan',  label=r"$P_y^{\mathrm{ADM}}$",   linewidth=2 )
+    plt.plot( time2[detector_number_i], ADM_Pz2[detector_number_i],   color='blue',  label=r"$P_z^{\mathrm{ADM}}$",   linewidth=2 )
+    plt.xlabel( r"$t\ [M]$",            fontsize=16 )
+    plt.ylabel( r"$M_{\mathrm{ADM}},\ P_i^{\mathrm{ADM}}\ [M]$", fontsize=16 )
     plt.legend( loc='upper right'               )
     plt.grid(   color='gray', linestyle='--', linewidth=0.5 )  # 显示网格线 | Show grid lines
     plt.savefig( os.path.join(figure_outdir, "ADM_Mass_Dector_" + str(detector_number_i) + ".pdf") )
     
     # 画出当前 detector 半径的 AMD 角动量 | Plot the AMD angular momentum at the current detector radius
     plt.figure( figsize=(8,8) )                  
-    plt.title(f" ADM Angular Momentum    Detector Distence = {Detector_Distance_R}", fontsize=18 )   
+    plt.title(rf"ADM Angular Momentum   $R = {Detector_Distance_R}\,M$", fontsize=18 )   
     # plt.plot( time2[detector_number_i], ADM_mass2[detector_number_i], color='red',   label="ADM Mass", linewidth=2 )
-    plt.plot( time2[detector_number_i], ADM_Jx2[detector_number_i],   color='green', label="ADM Jx",   linewidth=2 )
-    plt.plot( time2[detector_number_i], ADM_Jy2[detector_number_i],   color='cyan',  label="ADM Jy",   linewidth=2 )
-    plt.plot( time2[detector_number_i], ADM_Jz2[detector_number_i],   color='blue',  label="ADM Jz",   linewidth=2 )
-    plt.xlabel( "T [M]",                        fontsize=16 )
-    plt.ylabel( "ADM Angular Momentum [$M^2$]", fontsize=16 )
+    plt.plot( time2[detector_number_i], ADM_Jx2[detector_number_i],   color='green', label=r"$J_x^{\mathrm{ADM}}$",   linewidth=2 )
+    plt.plot( time2[detector_number_i], ADM_Jy2[detector_number_i],   color='cyan',  label=r"$J_y^{\mathrm{ADM}}$",   linewidth=2 )
+    plt.plot( time2[detector_number_i], ADM_Jz2[detector_number_i],   color='blue',  label=r"$J_z^{\mathrm{ADM}}$",   linewidth=2 )
+    plt.xlabel( r"$t\ [M]$",                        fontsize=16 )
+    plt.ylabel( r"$J_i^{\mathrm{ADM}}\ [M^2]$",     fontsize=16 )
     plt.legend( loc='upper right'                           )
     plt.grid(   color='gray', linestyle='--', linewidth=0.5 )  # 显示网格线 | Show grid lines
     plt.savefig( os.path.join(figure_outdir, "ADM_Angular_Momentum_Dector_" + str(detector_number_i) + ".pdf") )
@@ -1092,7 +1167,7 @@ def generate_constraint_check_plot( input_language, outdir, figure_outdir, input
         print( " Begin the constraint violation plot for grid level number =  ", input_level_number )
     
     # 读取整个文件数据，假设数据是以空格分隔的浮点数 | Read the whole file data, assuming the data are floats separated by spaces
-    data = numpy.loadtxt(file0)
+    data = _loadtxt(file0)
     
     # 取出约束数据文件中各列的数据 | Extract the data of each column from the constraint data file
     time          = data[:,0]
@@ -1142,13 +1217,13 @@ def generate_constraint_check_plot( input_language, outdir, figure_outdir, input
     
     # 画出最外 detector 半径的约束违反 | Plot the constraint violation at the outermost detector radius
     plt.figure( figsize=(8,8) )                    
-    plt.title( f" ADM Constraint  Grid Level = {input_level_number}", fontsize=18 )   
-    plt.plot( time2[level_number], Constraint_H2[level_number],  color='red',   label="ADM Constraint H",  linewidth=2 )
-    plt.plot( time2[level_number], Constraint_Px2[level_number], color='green', label="ADM Constraint Px", linewidth=2 )
-    plt.plot( time2[level_number], Constraint_Py2[level_number], color='cyan',  label="ADM Constraint Py", linewidth=2 )
-    plt.plot( time2[level_number], Constraint_Pz2[level_number], color='blue',  label="ADM Constraint Pz", linewidth=2 )
-    plt.xlabel( "T [M]",          fontsize=16 )
-    plt.ylabel( "ADM Constraint", fontsize=16 )
+    plt.title( rf"ADM Constraints   Grid Level $= {input_level_number}$", fontsize=18 )   
+    plt.plot( time2[level_number], Constraint_H2[level_number],  color='red',   label=r"$\mathcal{H}$",  linewidth=2 )
+    plt.plot( time2[level_number], Constraint_Px2[level_number], color='green', label=r"$P_x$", linewidth=2 )
+    plt.plot( time2[level_number], Constraint_Py2[level_number], color='cyan',  label=r"$P_y$", linewidth=2 )
+    plt.plot( time2[level_number], Constraint_Pz2[level_number], color='blue',  label=r"$P_z$", linewidth=2 )
+    plt.xlabel( r"$t\ [M]$",          fontsize=16 )
+    plt.ylabel( r"$\mathcal{H},\ P_i$", fontsize=16 )
     plt.legend( loc='upper right'             )
     plt.grid(   color='gray', linestyle='--', linewidth=0.5 )  # 显示网格线 | Show grid lines
     plt.savefig( os.path.join(figure_outdir, "ADM_Constraint_Grid_Level_" + str(input_level_number) + ".pdf") )
@@ -1197,6 +1272,44 @@ for i in range(input_data.Detector_Number):
 for i in range(input_data.Detector_Number):
     generate_gravitational_wave_psi4_plot( input_language, outdir, figure_dir, i )
 '''
+####################################################################################
+
+
+
+####################################################################################
+
+## 单独使用本文件时直接运行即可，数据与图片目录取自输入文件 AMSS_NCKU_Input.py
+## When using this file standalone, just run it; the data and figure directories are taken from the input file AMSS_NCKU_Input.py
+
+if ( __name__ == "__main__" ):
+
+    ## 数据目录为运行目录下的 AMSS_NCKU_output/binary_output | The data directory is AMSS_NCKU_output/binary_output under the running directory
+    outdir     = os.path.join( input_data.File_directory, "AMSS_NCKU_output", input_data.Output_directory )
+
+    ## 图片输出到运行目录下的 figure 文件夹 | The figures are saved into the folder "figure" under the running directory
+    figure_dir = os.path.join( input_data.File_directory, "figure" )
+
+    input_language = "Chinese"
+
+    ## 画出黑洞轨迹图 | Plot the black-hole trajectory
+    generate_puncture_orbit_plot(    input_language, outdir, figure_dir )
+    generate_puncture_orbit_plot3D(  input_language, outdir, figure_dir )
+
+    ## 画出黑洞间距随时间的变化图 | Plot the black-hole separation versus time
+    generate_puncture_distence_plot( input_language, outdir, figure_dir )
+
+    ## 画出各层网格约束违反性况的变化图 | Plot the constraint violation of each grid level versus time
+    for i in range( input_data.grid_level ):
+        generate_constraint_check_plot( input_language, outdir, figure_dir, i )
+
+    ## 画出时空 ADM 质量和角动量的变化图 | Plot the ADM mass and angular momentum of the spacetime versus time
+    for i in range( input_data.Detector_Number ):
+        generate_ADMmass_plot( input_language, outdir, figure_dir, i )
+
+    ## 画出各探测器半径的引力波波形图 | Plot the gravitational-wave waveform of each detector radius
+    for i in range( input_data.Detector_Number ):
+        generate_gravitational_wave_psi4_plot( input_language, outdir, figure_dir, i )
+
 ####################################################################################
 
 

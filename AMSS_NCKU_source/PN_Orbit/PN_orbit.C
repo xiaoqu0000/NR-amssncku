@@ -423,7 +423,7 @@ void setid(double &x, double &y, double &z, double &px, double &py, double &pz,
                        - 0.5 * q_p * q_p * (q_p*q_p + 10.0*q_p + 8.0) * c1y * c1y / d4
                        - 0.25 * q_p * (27.0*q_p*q_p + 58.0*q_p + 27.0) * c1y * c2y / d4
                        + (1.0/32.0) * q_p * q_p * (128.0*q_p*q_p + 56.0*q_p - 27.0) * c1z * c1z / d4
-                       + (1.0/16.0) * q_p * (60.0*q_p*q_p + 13.0*q_p + 60.0) * c1z * c2z / d4
+                       + (1.0/16.0) * q_p * (60.0*q_p*q_p + 133.0*q_p + 60.0) * c1z * c2z / d4
                        + (1.0/16.0) * (59.0*q_p*q_p - 80.0) * c2x * c2x / d4
                        - 0.5 * (8.0*q_p*q_p + 10.0*q_p + 1.0) * c2y * c2y / d4
                        - (1.0/32.0) * (27.0*q_p*q_p - 56.0*q_p - 128.0) * c2z * c2z / d4;

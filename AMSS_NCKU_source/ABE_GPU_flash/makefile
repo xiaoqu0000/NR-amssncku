@@ -27,7 +27,8 @@ C++FILES_GPU = ABE.o Ansorg.o Block.o misc.o monitor.o Parallel.o MPatch.o var.o
            Parallel_bam.o transpbh.o NullShellPatch2.o\
 	   NullShellPatch2_Evo.o \
 	   bssn_gpu_class.o bssn_step_gpu.o bssn_macro.o writefile_f.o\
-	   Parallel_GPU.o data_motion_helper.o
+	   Parallel_GPU.o data_motion_helper.o\
+	   dump_3d.o write_vtk.o write_hdf5.o
 
 F90FILES = enforce_algebra.o fmisc.o initial_puncture.o prolongrestrict.o\
 	   prolongrestrict_cell.o prolongrestrict_vertex.o\
@@ -52,6 +53,7 @@ AHF/initial_guess.o AHF/Newton.o AHF/Jacobian.o AHF/ilucg.o AHF/IntPnts0.o AHF/I
 TwoPunctureFILES = ./TwoPuncture_OMP/TwoPunctureABE.o ./TwoPuncture_OMP/TwoPunctures.o 
 
 PNOrbit_FILES = ./PN_Orbit/PN_orbit.o ./PN_Orbit/misc.o ./PN_Orbit/lagpolint.o
+PNOrbitEcc_FILES = ./PN_Orbit/PN_orbit_eccentric.o
 
 CUDAFILES = fmisc_gpu.o bssn_rhs_gpu.o bssn_rhs_shell_gpu.o prolongrestrict_cell_gpu.o prolongrestrict_vertex_gpu.o gpu_runtime_coordinator.o enforce_algebra_gpu.o sommerfeld_rout_gpu.o rungekutta4_rout_gpu.o fadmquantites_bssn_gpu.o MPatch_gpu.o surface_integral_gpu.o getnp4_gpu.o getnpem2_gpu.o initial_data_gpu.o shell_patch_gpu.o ahf_derivatives_gpu.o ahf_gpu.o
 
@@ -101,8 +103,11 @@ TwoPunctureABE: $(TwoPunctureFILES)
 PNOrbit: $(PNOrbit_FILES)
 	$(CLINKER) $(CXXAPPFLAGS) -o $@ $(PNOrbit_FILES) $(LDLIBS)
 
+PNOrbitEcc: $(PNOrbitEcc_FILES)
+	$(CLINKER) $(CXXAPPFLAGS) -o $@ $(PNOrbitEcc_FILES) $(LDLIBS)
+
 clean:
-	rm *.o gpu_link.o ABEGPU TwoPunctureABE PNOrbit make.log -f
+	rm *.o gpu_link.o ABEGPU TwoPunctureABE PNOrbit PNOrbitEcc make.log -f
 	rm ./AHF/*.o -f
 	rm ./PN_Orbit/*.o -f
 	rm ./TwoPuncture_OMP/*.o -f

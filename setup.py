@@ -18,16 +18,39 @@ import math
 
 ##################################################################
 
+## 将逐 puncture 的移动网格范围格式化为字符串（去掉 numpy 的 array 标识） | Format per-puncture moving-grid ranges into a plain string (no numpy array tags)
+## 例如 puncture 0 : [ -4.6875 , 4.6875 ]   puncture 1 : [ -4.21875 , 4.21875 ] | e.g. puncture 0 : [ -4.6875 , 4.6875 ]   puncture 1 : [ -4.21875 , 4.21875 ]
+
+def format_puncture_ranges( range_list ):
+    text = ""
+    for k in range( len(range_list) ):
+        text = text + "  puncture " + str(k) + " : [ " + f"{ range_list[k][0]:.10g}" + " , " + f"{ range_list[k][1]:.10g}" + " ]"
+    return text
+
+## 将逐 puncture 的标量（如最细分辨率）格式化为字符串 | Format per-puncture scalars (e.g. finest resolutions) into a plain string
+
+def format_puncture_values( value_list ):
+    text = ""
+    for k in range( len(value_list) ):
+        text = text + "  puncture " + str(k) + " : " + f"{ value_list[k]:.10g}"
+    return text
+
+##################################################################
+
+
+##################################################################
+
 def setup( input_language ):
 
     devide_factor = input_data.devide_factor
 
     static_grid_level = input_data.static_grid_level
-    moving_grid_level = input_data.moving_grid_level
+    ## moving_grid_level / moving_grid_number 支持逐 puncture 设置；给标量时广播为等长列表 | per-puncture lists; a scalar input is broadcast
+    moving_grid_level_k = [ input_data.moving_grid_level  ]*input_data.puncture_number if isinstance( input_data.moving_grid_level,  int ) else list( input_data.moving_grid_level  )
     total_grid_level  = input_data.grid_level
 
     static_grid_number = input_data.static_grid_number
-    moving_grid_number = input_data.moving_grid_number
+    moving_grid_number_k = [ input_data.moving_grid_number ]*input_data.puncture_number if isinstance( input_data.moving_grid_number, int ) else list( input_data.moving_grid_number )
 
     if ( input_data.Symmetry=="octant-symmetry" ):
         maximal_domain_size_static_x = numpy.array( [ 0.0, input_data.largest_box_xyz_max[0] ] )
@@ -57,12 +80,26 @@ def setup( input_language ):
     minimal_domain_size_static_z =   maximal_domain_size_static_z / ( (devide_factor)**(static_grid_level-1) )
     
     ## 强行设定移动网格为立方体网格 | Force the moving grid to be a cubic grid
-    ## 这里要转化为 numpy 数组，否则报错 | It must be converted to a numpy array here, otherwise an error occurs
-    maximal_domain_size_moving_x = numpy.array( [ - 0.5 * (minimal_domain_size_static_x[1] - minimal_domain_size_static_x[0]) / devide_factor,     \
-                                                  + 0.5 * (minimal_domain_size_static_x[1] - minimal_domain_size_static_x[0]) / devide_factor  ] ) \
-                                   * ( moving_grid_number / static_grid_number )   
-    maximal_domain_size_moving = maximal_domain_size_moving_x
-    minimal_domain_size_moving = maximal_domain_size_moving / ( (devide_factor)**(input_data.moving_grid_level-1) )
+    ## 每个 puncture 的移动格点数可以不同，盒子尺寸逐 puncture 计算（列表） | per-puncture point counts may differ, so box sizes are computed per puncture (a list)
+    ## 对称设置下按实际模拟的半边给出（赤道对称：Z 只取上半；八分对称：XYZ 各取正半边），与写入 C 端参数文件的 bbox 一致
+    ## under symmetries the actually simulated halves are used (equatorial: upper half in Z; octant: positive octant), consistent with the bboxes written into the C-side parameter file
+    moving_box_hw = [ 0.5 * (minimal_domain_size_static_x[1] - minimal_domain_size_static_x[0]) / devide_factor \
+                      * ( moving_grid_number_k[k] / static_grid_number ) for k in range(input_data.puncture_number) ]
+    if ( input_data.Symmetry == "octant-symmetry" ):
+        maximal_domain_size_moving_x = [ numpy.array( [ 0.0, moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+        maximal_domain_size_moving_y = [ numpy.array( [ 0.0, moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+        maximal_domain_size_moving_z = [ numpy.array( [ 0.0, moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+    elif ( input_data.Symmetry == "equatorial-symmetry" ):
+        maximal_domain_size_moving_x = [ numpy.array( [ - moving_box_hw[k], moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+        maximal_domain_size_moving_y = [ numpy.array( [ - moving_box_hw[k], moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+        maximal_domain_size_moving_z = [ numpy.array( [ 0.0, moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+    else:
+        maximal_domain_size_moving_x = [ numpy.array( [ - moving_box_hw[k], moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+        maximal_domain_size_moving_y = [ numpy.array( [ - moving_box_hw[k], moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+        maximal_domain_size_moving_z = [ numpy.array( [ - moving_box_hw[k], moving_box_hw[k] ] ) for k in range(input_data.puncture_number) ]
+    minimal_domain_size_moving_x = [ maximal_domain_size_moving_x[k] / ( (devide_factor)**(moving_grid_level_k[k]-1) ) for k in range(input_data.puncture_number) ]
+    minimal_domain_size_moving_y = [ maximal_domain_size_moving_y[k] / ( (devide_factor)**(moving_grid_level_k[k]-1) ) for k in range(input_data.puncture_number) ]
+    minimal_domain_size_moving_z = [ maximal_domain_size_moving_z[k] / ( (devide_factor)**(moving_grid_level_k[k]-1) ) for k in range(input_data.puncture_number) ]
     ## 原来的设定 | The original setting
     ## maximal_domain_size_moving = ( minimal_domain_size_static_x / devide_factor ) * ( moving_grid_number / static_grid_number )
 
@@ -70,7 +107,8 @@ def setup( input_language ):
     maximal_resolution_static = (input_data.largest_box_xyz_max[0] - input_data.largest_box_xyz_min[0]) / static_grid_number
     minimal_resolution_static = maximal_resolution_static / ( (devide_factor)**(static_grid_level-1) )
     maximal_resolution_moving = minimal_resolution_static / devide_factor
-    minimal_resolution_moving = maximal_resolution_moving / ( (devide_factor)**(moving_grid_level-1) )
+    ## 每个 puncture 的移动层数可以不同，最细分辨率逐 puncture 计算（列表，转为 python 浮点数便于打印） | per-puncture moving levels may differ; the finest resolutions form a list (python floats for clean printing)
+    minimal_resolution_moving = [ float( maximal_resolution_moving / ( (devide_factor)**(moving_grid_level_k[k]-1) ) ) for k in range(input_data.puncture_number) ]
 
     ## 设定时间步长 | Set the time step
     TimeStep = input_data.Courant_Factor * maximal_resolution_static / ( (devide_factor)**(input_data.refinement_level) )
@@ -88,35 +126,41 @@ def setup( input_language ):
     class Setup_Data_Class:
         def __init__( self, minimal_domain_size_static_x,   minimal_domain_size_static_y,   minimal_domain_size_static_z, \
                             maximal_domain_size_static_x,   maximal_domain_size_static_y,   maximal_domain_size_static_z, \
-                            minimal_domain_size_moving,     maximal_domain_size_moving,                                   \
+                            minimal_domain_size_moving_x,   minimal_domain_size_moving_y,   minimal_domain_size_moving_z, \
+                            maximal_domain_size_moving_x,   maximal_domain_size_moving_y,   maximal_domain_size_moving_z, \
                             minimal_resolution_static,      maximal_resolution_static,                                    \
                             minimal_resolution_moving,      maximal_resolution_moving,                                    \
                             minimal_domain_size_shellpatch, maximal_domain_size_shellpatch,                               \
                             shellpatch_resolution_R,        shellpatch_resolution_phi,      shellpatch_resolution_theta,  \
-                            TimeStep ):                 
+                            TimeStep ):
             self.minimal_domain_size_static_x   = minimal_domain_size_static_x
             self.minimal_domain_size_static_y   = minimal_domain_size_static_y
             self.minimal_domain_size_static_z   = minimal_domain_size_static_z
             self.maximal_domain_size_static_x   = maximal_domain_size_static_x
             self.maximal_domain_size_static_y   = maximal_domain_size_static_y
             self.maximal_domain_size_static_z   = maximal_domain_size_static_z
-            self.minimal_domain_size_moving     = minimal_domain_size_moving 
-            self.maximal_domain_size_moving     = maximal_domain_size_moving 
-            self.minimal_resolution_static      = minimal_resolution_static   
-            self.maximal_resolution_static      = maximal_resolution_static 
-            self.minimal_resolution_moving      = minimal_resolution_moving   
-            self.maximal_resolution_moving      = maximal_resolution_moving  
+            self.minimal_domain_size_moving_x   = minimal_domain_size_moving_x
+            self.minimal_domain_size_moving_y   = minimal_domain_size_moving_y
+            self.minimal_domain_size_moving_z   = minimal_domain_size_moving_z
+            self.maximal_domain_size_moving_x   = maximal_domain_size_moving_x
+            self.maximal_domain_size_moving_y   = maximal_domain_size_moving_y
+            self.maximal_domain_size_moving_z   = maximal_domain_size_moving_z
+            self.minimal_resolution_static      = minimal_resolution_static
+            self.maximal_resolution_static      = maximal_resolution_static
+            self.minimal_resolution_moving      = minimal_resolution_moving
+            self.maximal_resolution_moving      = maximal_resolution_moving
             self.minimal_domain_size_shellpatch = minimal_domain_size_shellpatch
-            self.maximal_domain_size_shellpatch = maximal_domain_size_shellpatch     
-            self.shellpatch_resolution_R        = shellpatch_resolution_R     
-            self.shellpatch_resolution_phi      = shellpatch_resolution_phi   
+            self.maximal_domain_size_shellpatch = maximal_domain_size_shellpatch
+            self.shellpatch_resolution_R        = shellpatch_resolution_R
+            self.shellpatch_resolution_phi      = shellpatch_resolution_phi
             self.shellpatch_resolution_theta    = shellpatch_resolution_theta
             self.TimeStep                       = TimeStep
-        
+
     ## 创建 class 实例 | Create an instance of the class
     setup_data = Setup_Data_Class( minimal_domain_size_static_x,   minimal_domain_size_static_y,   minimal_domain_size_static_z, \
                                    maximal_domain_size_static_x,   maximal_domain_size_static_y,   maximal_domain_size_static_z, \
-                                   minimal_domain_size_moving,     maximal_domain_size_moving,                                   \
+                                   minimal_domain_size_moving_x,   minimal_domain_size_moving_y,   minimal_domain_size_moving_z, \
+                                   maximal_domain_size_moving_x,   maximal_domain_size_moving_y,   maximal_domain_size_moving_z, \
                                    minimal_resolution_static,      maximal_resolution_static,                                    \
                                    minimal_resolution_moving,      maximal_resolution_moving,                                    \
                                    minimal_domain_size_shellpatch, maximal_domain_size_shellpatch,                               \
@@ -174,17 +218,21 @@ def print_input_data_Chinese( setup_data, File_directory ):
     print( " 最内层固定网格的范围 Y 方向 = ", setup_data.minimal_domain_size_static_y )
     print( " 最内层固定网格的范围 Z 方向 = ", setup_data.minimal_domain_size_static_z )
     
-    if ( input_data.moving_grid_level > 0):
-        print( " 最外层可移动网格的范围   = ", setup_data.maximal_domain_size_moving )
-        print( " 最内层可移动网格的范围   = ", setup_data.minimal_domain_size_moving )
+    if ( input_data.grid_level > input_data.static_grid_level ):
+        print( " 最外层可移动网格的范围 X 方向 = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_x ) )
+        print( " 最外层可移动网格的范围 Y 方向 = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_y ) )
+        print( " 最外层可移动网格的范围 Z 方向 = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_z ) )
+        print( " 最内层可移动网格的范围 X 方向 = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_x ) )
+        print( " 最内层可移动网格的范围 Y 方向 = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_y ) )
+        print( " 最内层可移动网格的范围 Z 方向 = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_z ) )
 
     print(                                                                  )
     print( " 最外层固定网格的分辨率   = ", setup_data.maximal_resolution_static )
     print( " 最内层固定网格的分辨率   = ", setup_data.minimal_resolution_static )
-    
-    if ( input_data.moving_grid_level > 0):
-        print( " 最外层可移动网格的分辨率 = ", setup_data.maximal_resolution_moving )
-        print( " 最内层可移动网格的分辨率 = ", setup_data.minimal_resolution_moving )
+
+    if ( input_data.grid_level > input_data.static_grid_level ):
+        print( " 最外层可移动网格的分辨率（各 puncture 相同） = ", setup_data.maximal_resolution_moving )
+        print( " 最内层可移动网格的分辨率 = ", format_puncture_values( setup_data.minimal_resolution_moving ) )
     
     print(                                                           )
     print( " 时间细化从第 ", input_data.refinement_level, " 层网格开始 " )
@@ -245,13 +293,17 @@ def print_input_data_Chinese( setup_data, File_directory ):
     print( " 最内层固定网格的范围 Y 方向 = ", setup_data.minimal_domain_size_static_y, file=file0 )
     print( " 最内层固定网格的范围 Z 方向 = ", setup_data.minimal_domain_size_static_z, file=file0 )
     print(                                                                         file=file0 )
-    print( " 最外层可移动网格的范围   = ", setup_data.maximal_domain_size_moving,      file=file0 )
-    print( " 最内层可移动网格的范围   = ", setup_data.minimal_domain_size_moving,      file=file0 )
+    print( " 最外层可移动网格的范围 X 方向 = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_x ), file=file0 )
+    print( " 最外层可移动网格的范围 Y 方向 = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_y ), file=file0 )
+    print( " 最外层可移动网格的范围 Z 方向 = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_z ), file=file0 )
+    print( " 最内层可移动网格的范围 X 方向 = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_x ), file=file0 )
+    print( " 最内层可移动网格的范围 Y 方向 = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_y ), file=file0 )
+    print( " 最内层可移动网格的范围 Z 方向 = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_z ), file=file0 )
     print(                                                                         file=file0 )
     print( " 最外层固定网格的分辨率   = ", setup_data.maximal_resolution_static,       file=file0 )
     print( " 最内层固定网格的分辨率   = ", setup_data.minimal_resolution_static,       file=file0 )
-    print( " 最外层可移动网格的分辨率 = ", setup_data.maximal_resolution_moving,       file=file0 )
-    print( " 最内层可移动网格的分辨率 = ", setup_data.minimal_resolution_moving,       file=file0 )
+    print( " 最外层可移动网格的分辨率（各 puncture 相同） = ", setup_data.maximal_resolution_moving,                        file=file0 )
+    print( " 最内层可移动网格的分辨率 = ", format_puncture_values( setup_data.minimal_resolution_moving ), file=file0 )
     print(                                                                         file=file0 )
     print( " 时间细化从第 ", input_data.refinement_level, " 层网格开始 ",              file=file0 )
     print( " 程序计算中的最粗时间步长 = ", setup_data.TimeStep,                        file=file0 )
@@ -323,17 +375,21 @@ def print_input_data_English( setup_data, File_directory ):
     print(                                                                                                      )
 
     
-    if ( input_data.moving_grid_level > 0):
-        print( " The scale for largest  moving AMR grid = ",     setup_data.maximal_domain_size_moving )
-        print( " The scale for smallest moving AMR grid = ",     setup_data.minimal_domain_size_moving )
+    if ( input_data.grid_level > input_data.static_grid_level ):
+        print( " The scale for largest  moving AMR grid in X direction = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_x ) )
+        print( " The scale for largest  moving AMR grid in Y direction = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_y ) )
+        print( " The scale for largest  moving AMR grid in Z direction = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_z ) )
+        print( " The scale for smallest moving AMR grid in X direction = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_x ) )
+        print( " The scale for smallest moving AMR grid in Y direction = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_y ) )
+        print( " The scale for smallest moving AMR grid in Z direction = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_z ) )
 
     print(                                                                                             )
     print( " The coarest resolution for static AMR grid = ",     setup_data.maximal_resolution_static  )
     print( " The finest  resolution for static AMR grid = ",     setup_data.minimal_resolution_static  )
     
-    if ( input_data.moving_grid_level > 0):
-        print( " The coarest resolution for moving AMR grid = ", setup_data.maximal_resolution_moving  )
-        print( " The finest  resolution for moving AMR grid = ", setup_data.minimal_resolution_moving  )
+    if ( input_data.grid_level > input_data.static_grid_level ):
+        print( " The coarest resolution for moving AMR grid (same for all punctures) = ", setup_data.maximal_resolution_moving  )
+        print( " The finest  resolution for moving AMR grid = ",           format_puncture_values( setup_data.minimal_resolution_moving ) )
     
     print(                                                                                                       )
     print( " The time refinement starts from AMR grid level = ", input_data.refinement_level                     )
@@ -400,17 +456,21 @@ def print_input_data_English( setup_data, File_directory ):
     print( " The scale for smallest static AMR grid in Z direction = ", setup_data.minimal_domain_size_static_z, file=file0 )
     print(                                                                                                                  )
     
-    if ( input_data.moving_grid_level > 0):
-        print( " The scale for largest  moving AMR grid = ",     setup_data.maximal_domain_size_moving, file=file0 )
-        print( " The scale for smallest moving AMR grid = ",     setup_data.minimal_domain_size_moving, file=file0 )
+    if ( input_data.grid_level > input_data.static_grid_level ):
+        print( " The scale for largest  moving AMR grid in X direction = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_x ), file=file0 )
+        print( " The scale for largest  moving AMR grid in Y direction = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_y ), file=file0 )
+        print( " The scale for largest  moving AMR grid in Z direction = ", format_puncture_ranges( setup_data.maximal_domain_size_moving_z ), file=file0 )
+        print( " The scale for smallest moving AMR grid in X direction = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_x ), file=file0 )
+        print( " The scale for smallest moving AMR grid in Y direction = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_y ), file=file0 )
+        print( " The scale for smallest moving AMR grid in Z direction = ", format_puncture_ranges( setup_data.minimal_domain_size_moving_z ), file=file0 )
 
     print(                                                                                              file=file0 )
     print( " The coarest resolution for static AMR grid = ",     setup_data.maximal_resolution_static,  file=file0 )
     print( " The finest  resolution for static AMR grid = ",     setup_data.minimal_resolution_static,  file=file0 )
     
-    if ( input_data.moving_grid_level > 0):
-        print( " The coarest resolution for moving AMR grid = ", setup_data.maximal_resolution_moving,  file=file0 )
-        print( " The finest  resolution for moving AMR grid = ", setup_data.minimal_resolution_moving,  file=file0 )
+    if ( input_data.grid_level > input_data.static_grid_level ):
+        print( " The coarest resolution for moving AMR grid (same for all punctures) = ", setup_data.maximal_resolution_moving,  file=file0 )
+        print( " The finest  resolution for moving AMR grid = ",           format_puncture_values( setup_data.minimal_resolution_moving ), file=file0 )
     
     print(                                                                                                        file=file0 )
     print( " The time refinement starts from AMR grid level = ", input_data.refinement_level,                     file=file0 )
@@ -493,7 +553,12 @@ def generate_AMSSNCKU_input( input_language ):
            file=file1 )
     ## print( "ABE::cpu part   = ", input_data.CPU_Part,                      file=file1 ) 
     ## print( "ABE::gpu part   = ", input_data.GPU_Part,                      file=file1 )     
-    print( "ABE::output dir = ", input_data.Output_directory,              file=file1 ) 
+    print( "ABE::output dir = ", input_data.Output_directory,              file=file1 )
+
+    ## 3D 体数据的输出格式(C-bin/VTK/HDF5/all) | output format of the 3D volume data
+    ## getattr 兼容未定义该参数的输入文件(如旧版输入文件) | getattr keeps input files
+    ## without this parameter (e.g. older ones) working, falling back to C-bin-format
+    print( "ABE::output binary format = ", getattr(input_data, "output_binary_format", "C-bin-format"), file=file1 )
     
     if ( input_data.Initial_Data_Method == "Cao-Analytical" ):
         print( "ABE::ID Type    = -3",  file=file1 )
@@ -503,7 +568,7 @@ def generate_AMSSNCKU_input( input_language ):
         print( "ABE::ID Type    = -1", file=file1 )
     elif ( input_data.Initial_Data_Method == "Ansorg-TwoPuncture" ):
         print( "ABE::ID Type    = 0",  file=file1 )
-    elif ( input_data.Initial_Data_Method == "Pablo-Olliptic" ):
+    elif ( input_data.Initial_Data_Method == "Olliptic-NPuncture" ):
         print( "ABE::ID Type    = 1",  file=file1 )
     else :
         print( " Initial Data Setting Error" )

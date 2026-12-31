@@ -29,7 +29,8 @@ C++FILES_GPU = ABE.o Ansorg.o Block.o misc.o monitor.o Parallel.o MPatch.o var.o
 	   bssn_gpu_class.o bssn_step_gpu.o bssn_macro.o writefile_f.o\
 	   bssnEScalar_gpu_class.o bssnEScalar_step_gpu.o\
 	   Z4c_step_gpu.o Z4c_gpu_class.o\
-	   Parallel_GPU.o helper.o ShellPatch_GPU.o
+	   Parallel_GPU.o helper.o ShellPatch_GPU.o\
+	   dump_3d.o write_vtk.o write_hdf5.o
 
 F90FILES = enforce_algebra.o fmisc.o initial_puncture.o prolongrestrict.o\
 	   prolongrestrict_cell.o prolongrestrict_vertex.o\
@@ -54,6 +55,7 @@ AHF/initial_guess.o AHF/Newton.o AHF/Jacobian.o AHF/ilucg.o AHF/IntPnts0.o AHF/I
 TwoPunctureFILES = ./TwoPuncture_OMP/TwoPunctureABE.o ./TwoPuncture_OMP/TwoPunctures.o
 
 PNOrbit_FILES = ./PN_Orbit/PN_orbit.o ./PN_Orbit/misc.o ./PN_Orbit/lagpolint.o
+PNOrbitEcc_FILES = ./PN_Orbit/PN_orbit_eccentric.o
 
 CUDAFILES = fmisc_gpu.o bssn_rhs_gpu.o bssn_rhs_ss_gpu.o bssnEScalar_rhs_gpu.o Z4c_rhs_gpu.o Z4c_rhs_ss_gpu.o bssn_constraint_gpu.o prolongrestrict_cell_gpu.o prolongrestrict_vertex_gpu.o gpu_manager.o enforce_algebra_gpu.o sommerfeld_rout_gpu.o rungekutta4_rout_gpu.o fadmquantites_bssn_gpu.o MPatch_gpu.o ShellPatch_gpu.o surface_integral_gpu.o getnp4_gpu.o diff_new_sh_gpu.o cpbc_gpu.o ricci_gamma_gpu.o getnp4EScalar_gpu.o getnpem2_gpu.o empart_gpu.o adm_ricci_gamma_gpu.o adm_constraint_gpu.o fourdcurvature_gpu.o Set_Rho_ADM_gpu.o
 
@@ -120,6 +122,9 @@ TwoPunctureABE: $(TwoPunctureFILES)
 
 PNOrbit: $(PNOrbit_FILES)
 	$(CLINKER) $(CXXAPPFLAGS) -o $@ $(PNOrbit_FILES) $(LDLIBS)
+
+PNOrbitEcc: $(PNOrbitEcc_FILES)
+	$(CLINKER) $(CXXAPPFLAGS) -o $@ $(PNOrbitEcc_FILES) $(LDLIBS)
 
 C++FILES_GPU_NOTEST = $(filter-out ABE.o,$(C++FILES_GPU))
 test_em_kernels: test_em_kernels.o $(C++FILES_GPU_NOTEST) $(F90FILES) $(F77FILES) $(AHFDOBJS) $(CUDAFILES) gpu_link.o
