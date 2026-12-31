@@ -63,9 +63,9 @@ In 2026, we completely rebuilt the GPU part of AMSS-NCKU, porting most of the pr
 
 季力伟（北京师范大学 罗彻斯特理工学院）
 
-Pablo Galaviz（耶拿大学）
-
 赵志超（中国农业大学）
+
+Pablo Galaviz（耶拿大学）
 
 余瑞彬（曾在读学生，成功大学）
 
@@ -93,9 +93,9 @@ Qiao, Chenkai (Chongqing University of Technology)
 
 Ji, Liwei (Beijing Normal University; Rochester Institute of Technology)
 
-Galaviz, Pablo (Jena University)
-
 Zhao, Zhichao (China Agricultural University)
+
+Galaviz, Pablo (Jena University)
 
 Yu, Jui-Ping (Former student, National Cheng Kung University)
 
@@ -158,23 +158,23 @@ Zheng, Yi (student, Chongqing University of Technology)
 
 4.  安装所需要的 Python 库
 
-    >> pip install numpy 或 >> sudo apt install -y python3-numpy
+    >> pip install numpy (或 sudo apt install -y python3-numpy)
 
-    >> pip install scipy 或 >> sudo apt install -y python3-numpy
+    >> pip install scipy (或 sudo apt install -y python3-numpy)
 
-    >> pip install matplotlib 或 >> sudo apt install -y python3-matplotlib
+    >> pip install matplotlib (或 sudo apt install -y python3-matplotlib)
 
-    >> pip install opencv-python 或 >> sudo apt install -y python3-opencv
+    >> pip install opencv-python (或 sudo apt install -y python3-opencv)
 
-    >> pip install sympy 或 >> sudo apt install -y python3-sympy
+    >> pip install sympy (或 sudo apt install -y python3-sympy)
 
     可选：仅当使用 hdf5-format 输出格式、需要用 Python 读取 .h5 数据画图时需要
 
-    >> pip install h5py 或 >> sudo apt install -y python3-h5py
+    >> pip install h5py (或 sudo apt install -y python3-h5py)
 
     可选：使用 Jupyter notebook 启动方式时还需要安装
 
-    >> pip install notebook 或 >> sudo apt install -y python3-notebook
+    >> pip install notebook (或 sudo apt install -y python3-notebook)
 
 #### Install the required packages and software that are prerequisite to AMSS-NCKU code
 
@@ -224,23 +224,23 @@ On a new machine, after finishing the installation below, one can run setup_env.
 
 4.  Install the required Python packages
 
-    >> pip install numpy   or  >> sudo apt install -y python3-numpy
+    >> pip install numpy   (or  sudo apt install -y python3-numpy)
 
-    >> pip install scipy   or  >> sudo apt install -y python3-scipy 
+    >> pip install scipy   (or  sudo apt install -y python3-scipy) 
 
-    >> pip install matplotlib   or  >> sudo apt install -y python3-matplotlib 
+    >> pip install matplotlib   (or  sudo apt install -y python3-matplotlib) 
 
-    >> pip install opencv-python   or  >> sudo apt install -y python3-opencv
+    >> pip install opencv-python   (or  sudo apt install -y python3-opencv)
 
-    >> pip install sympy  or  >> sudo apt install -y python3-sympy
+    >> pip install sympy  (or  sudo apt install -y python3-sympy)
 
     Optional: only needed when the hdf5-format output is used and the .h5 data are to be read/plotted on the Python side
 
-    >> pip install h5py  or  >> sudo apt install -y python3-h5py
+    >> pip install h5py  (or  sudo apt install -y python3-h5py)
 
     Optional: for the Jupyter notebook launch mode one also needs
 
-    >> pip install notebook  or  >> sudo apt install -y python3-notebook
+    >> pip install notebook  (or  sudo apt install -y python3-notebook)
 
 #### 如何使用 AMSS-NCKU
 
